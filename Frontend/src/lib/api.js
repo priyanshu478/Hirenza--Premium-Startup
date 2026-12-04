@@ -2,6 +2,13 @@ const API_BASE = '/api/v1'
 
 export async function apiRequest(path, options = {}) {
   const { body, headers = {}, ...requestOptions } = options
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
+  const isBlob = typeof Blob !== 'undefined' && body instanceof Blob
+  const requestBody = body === undefined
+    ? undefined
+    : isFormData || isBlob
+      ? body
+      : JSON.stringify(body)
   let response
 
   try {
@@ -9,10 +16,10 @@ export async function apiRequest(path, options = {}) {
       ...requestOptions,
       credentials: 'include',
       headers: {
-        'Content-Type': 'application/json',
+        ...(body !== undefined && !isFormData && !isBlob ? { 'Content-Type': 'application/json' } : {}),
         ...headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: requestBody,
     })
   } catch {
     throw new Error('Could not reach the backend. Start the Backend server on port 2000 and try again.')
@@ -35,6 +42,7 @@ export async function apiRequest(path, options = {}) {
   if (!response.ok) {
     const error = new Error(data.message || `Request failed (${response.status}).`)
     error.status = response.status
+    error.retryAfterSeconds = data.retryAfterSeconds
     throw error
   }
 

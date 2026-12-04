@@ -8,7 +8,7 @@ export default function Job({ job }) {
   return (
     <Link to={`/description/${job._id}`} className="group flex h-full flex-col rounded-3xl border border-slate-200 bg-white p-6 transition duration-200 hover:-translate-y-1 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-950/5">
       <div className="flex items-start justify-between gap-4">
-        <span className="grid size-12 place-items-center rounded-2xl bg-indigo-50 text-lg font-bold text-indigo-700">{company.charAt(0).toUpperCase()}</span>
+        <span className="grid size-12 place-items-center overflow-hidden rounded-2xl bg-indigo-50 text-lg font-bold text-indigo-700">{job.company?.logo ? <img src={job.company.logo} alt="" className="size-full object-cover" /> : company.charAt(0).toUpperCase()}</span>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-600">{job.jobType}</span>
       </div>
       <p className="mt-5 text-sm font-medium text-slate-500">{company}</p>

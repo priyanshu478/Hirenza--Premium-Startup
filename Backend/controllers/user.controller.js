@@ -1,15 +1,42 @@
 import  User  from "../models/user.model.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import PendingRegistration from "../models/pendingRegistration.model.js";
+import { sendVerificationEmail } from "../utils/email.js";
+import { deleteCloudinaryAsset, isValidImageUpload, isValidPdfUpload, uploadImageBuffer, uploadPdfBuffer } from "../utils/cloudinary.js";
+
+const OTP_LIFETIME_MS = 10 * 60 * 1000;
+const OTP_RESEND_DELAY_MS = 60 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
+
+function hashOtp(otp, salt) {
+    const secret = process.env.SECRET_KEY;
+    if (!secret) throw new Error("SECRET_KEY must be configured before email verification can be used.");
+    return createHmac("sha256", secret).update(`${salt}:${otp}`).digest("hex");
+}
+
+function validOtp(storedHash, submittedHash) {
+    const expected = Buffer.from(storedHash, "hex");
+    const actual = Buffer.from(submittedHash, "hex");
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
 export const register = async (req, res) => {
     try{
-        const {fullname, email, phoneNumber, password, role} = req.body;
-        if(!fullname || !email || !phoneNumber || !password || !role){
+        const fullname = typeof req.body?.fullname === "string" ? req.body.fullname.trim() : "";
+        const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        const phoneNumber = typeof req.body?.phoneNumber === "string" ? req.body.phoneNumber.trim() : "";
+        const { password, role } = req.body || {};
+        if(!fullname || !email || !phoneNumber || typeof password !== "string" || password.length < 6 || !["student", "recruiter"].includes(role)){
             return res.status(400).json({
-                message:"Something is missing",
+                message:"Enter your name, a valid email, phone number, a password of at least 6 characters, and a valid account type.",
                 success: false
             });
         };
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return res.status(400).json({ message: "Enter a valid email address.", success: false });
+        }
         const user = await User.findOne({ email });
         if (user) {
             return res.status(400).json({
@@ -17,20 +44,47 @@ export const register = async (req, res) => {
                 success: false,
             })
         }
-        const hashedPassword = await bcrypt.hash(password, 10);
+        const now = new Date();
+        let pending = await PendingRegistration.findOne({ email }).select("+passwordHash +otpHash +otpSalt");
+        if (pending && now.getTime() - pending.lastSentAt.getTime() < OTP_RESEND_DELAY_MS) {
+            const retryAfterSeconds = Math.ceil((OTP_RESEND_DELAY_MS - (now.getTime() - pending.lastSentAt.getTime())) / 1000);
+            return res.status(429).json({
+                message: `Please wait ${retryAfterSeconds} seconds before requesting another code.`,
+                success: false,
+                retryAfterSeconds,
+            });
+        }
 
-        await User.create({
-            fullname,
+        const otp = randomInt(0, 1000000).toString().padStart(6, "0");
+        const otpSalt = randomBytes(16).toString("hex");
+        const passwordHash = await bcrypt.hash(password, 10);
+        if (!pending) pending = new PendingRegistration({ email });
+        pending.fullname = fullname;
+        pending.phoneNumber = phoneNumber;
+        pending.passwordHash = passwordHash;
+        pending.role = role;
+        pending.otpHash = hashOtp(otp, otpSalt);
+        pending.otpSalt = otpSalt;
+        pending.attempts = 0;
+        pending.lastSentAt = now;
+        pending.expiresAt = new Date(now.getTime() + OTP_LIFETIME_MS);
+        await pending.save();
+
+        try {
+            await sendVerificationEmail({ to: email, fullname, code: otp });
+        } catch (emailError) {
+            console.error("Unable to send registration verification email:", emailError);
+            await PendingRegistration.deleteOne({ _id: pending._id });
+            return res.status(503).json({
+                message: "We could not send the verification email. Check the email address or try again later.",
+                success: false,
+            });
+        }
+
+        return res.status(200).json({
+            message: "Verification code sent. Check your email.",
             email,
-            phoneNumber,
-            password: hashedPassword,
-            role,
-            // profile:{
-            //     profilePhoto:cloudResponse.secure_url,
-            // }
-        });
-        return res.status(201).json({
-            message: "Account created successfully.",
+            expiresInSeconds: OTP_LIFETIME_MS / 1000,
             success: true
         });
     } catch (error) {
@@ -39,6 +93,64 @@ export const register = async (req, res) => {
             message: "Failed to create account. Please try again.",
             success: false
         });
+    }
+}
+
+export const verifyEmail = async (req, res) => {
+    try {
+        const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        const otp = typeof req.body?.otp === "string" ? req.body.otp.trim() : "";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(otp)) {
+            return res.status(400).json({ message: "Enter a valid email and the 6-digit verification code.", success: false });
+        }
+
+        const pending = await PendingRegistration.findOne({ email }).select("+passwordHash +otpHash +otpSalt");
+        if (!pending) {
+            return res.status(400).json({ message: "No pending signup found. Request a new verification code.", success: false });
+        }
+        if (pending.expiresAt.getTime() <= Date.now()) {
+            await PendingRegistration.deleteOne({ _id: pending._id });
+            return res.status(400).json({ message: "That code has expired. Request a new one.", success: false });
+        }
+        if (pending.attempts >= MAX_OTP_ATTEMPTS) {
+            return res.status(429).json({ message: "Too many incorrect attempts. Request a new verification code.", success: false });
+        }
+
+        pending.attempts += 1;
+        await pending.save();
+        if (!validOtp(pending.otpHash, hashOtp(otp, pending.otpSalt))) {
+            return res.status(400).json({
+                message: pending.attempts >= MAX_OTP_ATTEMPTS
+                    ? "Too many incorrect attempts. Request a new verification code."
+                    : "That verification code is incorrect.",
+                success: false,
+            });
+        }
+
+        try {
+            await User.create({
+                fullname: pending.fullname,
+                email: pending.email,
+                phoneNumber: pending.phoneNumber,
+                password: pending.passwordHash,
+                role: pending.role,
+            });
+        } catch (error) {
+            if (error.code === 11000) {
+                await PendingRegistration.deleteOne({ _id: pending._id });
+                return res.status(409).json({ message: "An account already exists with this email.", success: false });
+            }
+            throw error;
+        }
+        await PendingRegistration.deleteOne({ _id: pending._id });
+
+        return res.status(201).json({
+            message: "Email verified and account created. You can now sign in.",
+            success: true,
+        });
+    } catch (error) {
+        console.error("Error verifying registration email:", error);
+        return res.status(500).json({ message: "Unable to verify your email right now. Please try again.", success: false });
     }
 }
 
@@ -120,20 +232,7 @@ export const logout = async (req, res) => {
 export const updateProfile = async (req, res) => {
     try {
         const { fullname, email, phoneNumber, bio, skills } = req.body;
-        
-        const file = req.file;
-        // cloudinary ayega idhar
-        // const fileUri = getDataUri(file);
-        // const cloudResponse = await cloudinary.uploader.upload(fileUri.content);
-
-
-
-        let skillsArray;
-        if(skills){
-            skillsArray = skills.split(",");
-        }
-        const userId = req.id; // middleware authentication
-        let user = await User.findById(userId);
+        const user = await User.findById(req.id);
 
         if (!user) {
             return res.status(400).json({
@@ -141,41 +240,134 @@ export const updateProfile = async (req, res) => {
                 success: false
             })
         }
-        // updating data
-        if(fullname) user.fullname = fullname
-        if(email) user.email = email
-        if(phoneNumber)  user.phoneNumber = phoneNumber
-        if(bio) user.profile.bio = bio
-        if(skills) user.profile.skills = skillsArray
-      
-        // resume comes later here...
-        // if(cloudResponse){
-        //     user.profile.resume = cloudResponse.secure_url // save the cloudinary url
-        //     user.profile.resumeOriginalName = file.originalname // Save the original file name
-        // }
-
-
-        await user.save();
-
-        user = {
-            _id: user._id,
-            fullname: user.fullname,
-            email: user.email,
-            phoneNumber: user.phoneNumber,
-            role: user.role,
-            profile: user.profile
+        if (fullname !== undefined) user.fullname = fullname.trim();
+        if (email !== undefined) user.email = email.trim().toLowerCase();
+        if (phoneNumber !== undefined) user.phoneNumber = phoneNumber.trim();
+        if (bio !== undefined) user.profile.bio = bio.trim();
+        if (skills !== undefined) {
+            user.profile.skills = skills.split(",").map((skill) => skill.trim()).filter(Boolean);
         }
+        await user.save();
 
         return res.status(200).json({
             message:"Profile updated successfully.",
-            user,
+            user: {
+                _id: user._id,
+                fullname: user.fullname,
+                email: user.email,
+                phoneNumber: user.phoneNumber,
+                role: user.role,
+                profile: user.profile
+            },
             success:true
         })
     } catch (error) {
         console.error("Error updating user profile:", error);
-        return res.status(500).json({
-            message: "Failed to update profile. Please try again.",
+        return res.status(error.statusCode || 500).json({
+            message: error.statusCode ? error.message : "Failed to update profile. Please try again.",
             success: false
         });
     }
 }
+
+async function uploadProfileAsset(req, res, assetType) {
+    let uploadedAsset;
+    let oldPublicId;
+    const resourceType = assetType === "resume" ? "raw" : "image";
+    try {
+        const buffer = req.body;
+        if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+            return res.status(400).json({ message: "Choose a file to upload.", success: false });
+        }
+
+        const valid = assetType === "resume"
+            ? isValidPdfUpload({ buffer })
+            : isValidImageUpload({ buffer });
+        if (!valid) {
+            return res.status(400).json({
+                message: assetType === "resume"
+                    ? "Resume must be a valid PDF file."
+                    : "Profile photo must be a valid JPG, PNG, or WEBP image.",
+                success: false,
+            });
+        }
+
+        const user = await User.findById(req.id);
+        if (!user) return res.status(404).json({ message: "User not found.", success: false });
+        oldPublicId = assetType === "resume" ? user.profile.resumePublicId : user.profile.profilePhotoPublicId;
+
+        try {
+            uploadedAsset = assetType === "resume"
+                ? await uploadPdfBuffer(buffer, "hirenza/resumes")
+                : await uploadImageBuffer(buffer, "hirenza/profile-photos", [
+                    { width: 512, height: 512, crop: "fill", gravity: "face" },
+                    { quality: "auto", fetch_format: "auto" },
+                ]);
+        } catch (error) {
+            console.error(`Cloudinary ${assetType} upload failed:`, error);
+            return res.status(502).json({
+                message: "Cloudinary upload failed. Check the Cloudinary configuration and try again.",
+                success: false,
+            });
+        }
+
+        if (assetType === "resume") {
+            user.profile.resume = uploadedAsset.secureUrl;
+            user.profile.resumePublicId = uploadedAsset.publicId;
+            const encodedName = req.get("x-file-name") || "resume.pdf";
+            let originalName = encodedName;
+            try {
+                originalName = decodeURIComponent(encodedName);
+            } catch {
+                originalName = "resume.pdf";
+            }
+            user.profile.resumeOriginalName = originalName
+                .replace(/\\/g, "/")
+                .split("/")
+                .pop()
+                .replace(/[^\w.-]/g, "_")
+                .slice(0, 255);
+        } else {
+            user.profile.profilePhoto = uploadedAsset.secureUrl;
+            user.profile.profilePhotoPublicId = uploadedAsset.publicId;
+        }
+
+        try {
+            await user.save();
+        } catch (error) {
+            try {
+                await deleteCloudinaryAsset(uploadedAsset.publicId, resourceType);
+            } catch (cleanupError) {
+                console.error("Unable to clean up an uncommitted Cloudinary profile upload:", cleanupError);
+            }
+            throw error;
+        }
+
+        if (oldPublicId && oldPublicId !== uploadedAsset.publicId) {
+            try {
+                await deleteCloudinaryAsset(oldPublicId, resourceType);
+            } catch (cleanupError) {
+                console.error("Unable to remove the replaced Cloudinary profile asset:", cleanupError);
+            }
+        }
+
+        return res.status(200).json({
+            message: assetType === "resume" ? "Resume uploaded successfully." : "Profile photo updated successfully.",
+            user: {
+                _id: user._id,
+                fullname: user.fullname,
+                email: user.email,
+                phoneNumber: user.phoneNumber,
+                role: user.role,
+                profile: user.profile,
+            },
+            success: true,
+        });
+    } catch (error) {
+        console.error(`Error saving profile ${assetType}:`, error);
+        return res.status(500).json({ message: `Failed to save profile ${assetType}.`, success: false });
+    }
+}
+
+export const uploadProfilePhoto = (req, res) => uploadProfileAsset(req, res, "photo");
+export const uploadProfileResume = (req, res) => uploadProfileAsset(req, res, "resume");

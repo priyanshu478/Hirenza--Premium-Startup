@@ -53,6 +53,14 @@ const userSchema = new mongoose.Schema({
             type: String,
             default: "",
         },
+        profilePhotoPublicId: {
+            type: String,
+            default: "",
+        },
+        resumePublicId: {
+            type: String,
+            default: "",
+        },
     }
 }, {timestamps: true});
 

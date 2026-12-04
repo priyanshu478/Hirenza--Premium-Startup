@@ -26,6 +26,10 @@ const jobSchema = new mongoose.Schema({
         enum: ['full-time', 'part-time', 'contract', 'internship'],
         required: true,
     },
+    experienceLevel: {
+        type: Number,
+        required: true,
+    },
     position:{
         type: Number,
         required: true,

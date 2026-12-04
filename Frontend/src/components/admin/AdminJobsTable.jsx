@@ -1,0 +1,8 @@
+import { Link } from 'react-router-dom'
+import { ArrowRight, BriefcaseBusiness, MapPin, Users } from 'lucide-react'
+import { EmptyState } from '../shared/Page.jsx'
+
+export default function AdminJobsTable({ jobs }) {
+  if (!jobs.length) return <EmptyState icon={BriefcaseBusiness} title="Your next great hire starts with a role" copy="Post an opening and let candidates discover what makes your team a great place to work." action={<Link to="/admin/jobs/create" className="rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white">Post a job</Link>} />
+  return <div className="space-y-3">{jobs.map((job) => <article key={job._id} className="flex flex-col gap-5 rounded-3xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"><div className="flex min-w-0 items-start gap-4"><span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-indigo-50 text-indigo-700"><BriefcaseBusiness size={20} /></span><div className="min-w-0"><h2 className="truncate text-lg font-bold text-slate-950">{job.title}</h2><p className="mt-1 text-sm text-slate-500">{job.company?.companyName || 'Company not available'}</p><div className="mt-3 flex flex-wrap gap-3 text-xs font-medium text-slate-500"><span className="inline-flex items-center gap-1"><MapPin size={14} />{job.location}</span><span className="capitalize">{job.jobType}</span><span>{job.position} opening(s)</span></div></div></div><Link to={`/admin/jobs/${job._id}/applicants`} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:border-indigo-200 hover:text-indigo-700"><Users size={16} /> View applicants <ArrowRight size={15} /></Link></article>)}</div>
+}

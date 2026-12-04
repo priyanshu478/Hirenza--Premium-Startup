@@ -1,17 +1,15 @@
 import mongoose from "mongoose";
 
 const companySchema = new mongoose.Schema({
-    name: {
+    companyName: {
         type: String,
         required: true,
     },
     description: {
         type: String,
-        required: true,
     },
     website: {
         type: String,
-        required: true,
     },
     logo: {
         type: String,
@@ -24,8 +22,8 @@ const companySchema = new mongoose.Schema({
     },
     location: {
         type: String,
-        required: true,
     },
 }, {timestamps: true});
 
-export const Company = mongoose.model("Company", companySchema);
+const Company = mongoose.model("Company", companySchema);
+export default Company;

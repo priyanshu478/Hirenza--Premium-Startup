@@ -1,6 +1,28 @@
 import { Application } from "../models/application.model.js";
 import { Job } from "../models/job.model.js";
 
+export const checkApplication = async (req, res) => {
+    try {
+        const jobId = req.params.id;
+        if (!/^[a-f\d]{24}$/i.test(jobId)) {
+            return res.status(400).json({ message: "Invalid job ID.", success: false });
+        }
+
+        const application = await Application.findOne({ job: jobId, applicant: req.id })
+            .select("status createdAt");
+        return res.status(200).json({
+            applied: Boolean(application),
+            application: application
+                ? { status: application.status, appliedAt: application.createdAt }
+                : null,
+            success: true,
+        });
+    } catch (error) {
+        console.error("Error checking job application:", error);
+        return res.status(500).json({ message: "Failed to check your application status.", success: false });
+    }
+};
+
 export const applyJob = async (req, res) => {
     try {
         const userId = req.id;
@@ -15,8 +37,8 @@ export const applyJob = async (req, res) => {
         const existingApplication = await Application.findOne({ job: jobId, applicant: userId });
 
         if (existingApplication) {
-            return res.status(400).json({
-                message: "You have already applied for this jobs",
+            return res.status(409).json({
+                message: "You have already applied for this role.",
                 success: false
             });
         }
@@ -30,13 +52,41 @@ export const applyJob = async (req, res) => {
             })
         }
         // create a new application
-        const newApplication = await Application.create({
-            job:jobId,
-            applicant:userId,
-        });
+        let newApplication;
+        try {
+            newApplication = await Application.create({
+                job: jobId,
+                applicant: userId,
+            });
 
-        job.applications.push(newApplication._id);
-        await job.save();
+            const jobUpdate = await Job.updateOne(
+                { _id: jobId },
+                { $addToSet: { applications: newApplication._id } },
+            );
+            if (!jobUpdate.matchedCount) {
+                await Application.deleteOne({ _id: newApplication._id });
+                return res.status(404).json({
+                    message: "Job not found.",
+                    success: false,
+                });
+            }
+        } catch (error) {
+            if (newApplication?._id) {
+                try {
+                    await Application.deleteOne({ _id: newApplication._id });
+                } catch (cleanupError) {
+                    console.error("Unable to clean up an incomplete job application:", cleanupError);
+                }
+            }
+            if (error.code === 11000) {
+                return res.status(409).json({
+                    message: "You have already applied for this role.",
+                    success: false,
+                });
+            }
+            throw error;
+        }
+
         return res.status(201).json({
             message:"Job applied successfully.",
             success:true

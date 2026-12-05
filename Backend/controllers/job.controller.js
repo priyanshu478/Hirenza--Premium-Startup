@@ -185,7 +185,13 @@ export const getJobById = async (req, res) => {
 export const getAdminJobs = async (req, res) => {
     try {
         const adminId = req.id;
-        const jobs = await Job.find({ created_by: adminId })
+        const companies = await Company.find({ userId: adminId }).select("_id");
+        const jobOwnership = [{ created_by: adminId }];
+        if (companies.length) {
+            jobOwnership.push({ company: { $in: companies.map((company) => company._id) } });
+        }
+
+        const jobs = await Job.find({ $or: jobOwnership })
             .populate({ path: "company", select: "companyName logo" })
             .sort({ createdAt: -1 });
         return res.status(200).json({

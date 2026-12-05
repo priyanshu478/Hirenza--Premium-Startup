@@ -15,7 +15,7 @@ export default function Job({ job }) {
       <h2 className="mt-1 text-lg font-bold leading-snug text-slate-950 group-hover:text-indigo-700">{job.title}</h2>
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm text-slate-500">
         <span className="inline-flex items-center gap-1.5"><MapPin size={15} />{job.location}</span>
-        {salary > 0 && <span>₹{salary.toLocaleString('en-IN')} / year</span>}
+        {salary > 0 && <span>₹{salary.toLocaleString('en-IN')} / month</span>}
       </div>
       <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-5 mt-6">
         <span className="text-xs font-medium text-slate-400">Explore this role</span>

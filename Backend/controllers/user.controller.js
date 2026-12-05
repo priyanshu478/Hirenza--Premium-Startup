@@ -107,6 +107,66 @@ export const register = async (req, res) => {
     }
 }
 
+export const resendVerification = async (req, res) => {
+    try {
+        const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return res.status(400).json({ message: "Enter a valid email address.", success: false });
+        }
+
+        const pending = await PendingRegistration.findOne({ email }).select("+otpHash +otpSalt");
+        if (!pending) {
+            return res.status(404).json({ message: "No pending signup found. Start signup again.", success: false });
+        }
+
+        const now = new Date();
+        const elapsedMs = now.getTime() - pending.lastSentAt.getTime();
+        if (elapsedMs < OTP_RESEND_DELAY_MS) {
+            const retryAfterSeconds = Math.ceil((OTP_RESEND_DELAY_MS - elapsedMs) / 1000);
+            return res.status(429).json({
+                message: `Please wait ${retryAfterSeconds} seconds before requesting another code.`,
+                retryAfterSeconds,
+                success: false,
+            });
+        }
+
+        const otp = randomInt(0, 1000000).toString().padStart(6, "0");
+        const otpSalt = randomBytes(16).toString("hex");
+        const otpHash = hashOtp(otp, otpSalt);
+        try {
+            await sendVerificationEmail({ to: email, fullname: pending.fullname, code: otp });
+        } catch (emailError) {
+            console.error("Unable to resend registration verification email:", {
+                code: emailError?.code,
+                command: emailError?.command,
+                responseCode: emailError?.responseCode,
+                message: emailError instanceof Error ? emailError.message : "Unknown email delivery error.",
+            });
+            return res.status(503).json({
+                message: "Email delivery is temporarily unavailable. Please try again later.",
+                success: false,
+            });
+        }
+
+        pending.otpHash = otpHash;
+        pending.otpSalt = otpSalt;
+        pending.attempts = 0;
+        pending.lastSentAt = now;
+        pending.expiresAt = new Date(now.getTime() + OTP_LIFETIME_MS);
+        await pending.save();
+
+        return res.status(200).json({
+            message: "A new verification code was sent. Check your email.",
+            email,
+            expiresInSeconds: OTP_LIFETIME_MS / 1000,
+            success: true,
+        });
+    } catch (error) {
+        console.error("Error resending registration verification email:", error);
+        return res.status(500).json({ message: "Unable to resend your verification code right now. Please try again.", success: false });
+    }
+}
+
 export const verifyEmail = async (req, res) => {
     try {
         const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";

@@ -23,12 +23,15 @@ export default function Signup() {
 
   const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
 
-  const requestCode = async (event) => {
+  const requestCode = async (event, resend = false) => {
     if (event) event.preventDefault()
     setError('')
     setLoading(true)
     try {
-      const data = await apiRequest('/user/register', { method: 'POST', body: form })
+      const data = await apiRequest(resend ? '/user/resend-verification' : '/user/register', {
+        method: 'POST',
+        body: resend ? { email } : form,
+      })
       setEmail(data.email || form.email.trim())
       setOtp('')
       setPhase('verify')
@@ -92,7 +95,7 @@ export default function Signup() {
                   <p className="mt-2 text-xs text-slate-500">The code expires in 10 minutes.</p>
                   <button disabled={loading || otp.length !== 6} className="mt-6 w-full rounded-xl bg-indigo-600 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60">{loading ? 'Verifying…' : 'Verify email and create account'}</button>
                 </form>
-                <div className="mt-5 text-center text-sm text-slate-500">{secondsUntilResend > 0 ? <span>Resend code in {secondsUntilResend}s</span> : <button type="button" disabled={loading} onClick={() => requestCode()} className="font-bold text-indigo-600 hover:text-indigo-800 disabled:opacity-60">Resend verification code</button>}</div>
+                <div className="mt-5 text-center text-sm text-slate-500">{secondsUntilResend > 0 ? <span>Resend code in {secondsUntilResend}s</span> : <button type="button" disabled={loading} onClick={() => requestCode(undefined, true)} className="font-bold text-indigo-600 hover:text-indigo-800 disabled:opacity-60">Resend verification code</button>}</div>
               </>
             )}
           </div>

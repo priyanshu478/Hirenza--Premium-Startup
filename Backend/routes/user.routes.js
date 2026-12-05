@@ -1,11 +1,12 @@
 import express from "express";
-import { login, logout, register, updateProfile, uploadProfilePhoto, uploadProfileResume, verifyEmail } from "../controllers/user.controller.js";
+import { login, logout, register, resendVerification, updateProfile, uploadProfilePhoto, uploadProfileResume, verifyEmail } from "../controllers/user.controller.js";
 import isAuthenticated from "../middlewares/isAuthenticated.js";
 import { rawUpload } from "../middlewares/rawUpload.middleware.js";
  
 const router = express.Router();
 
 router.route("/register").post(register);
+router.route("/resend-verification").post(resendVerification);
 router.route("/verify-email").post(verifyEmail);
 router.route("/login").post(login);
 router.route("/logout").get(logout);

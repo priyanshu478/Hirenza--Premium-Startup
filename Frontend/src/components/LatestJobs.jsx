@@ -6,13 +6,18 @@ import LatestJobCards from './LatestJobCards.jsx'
 
 export default function LatestJobs() {
   const [jobs, setJobs] = useState([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let active = true
     apiRequest('/job/get')
-      .then((data) => { if (active) setJobs(data.jobs || []) })
+      .then((data) => {
+        if (!active) return
+        setJobs(data.jobs || [])
+        setTotal(data.pagination?.total ?? data.jobs?.length ?? 0)
+      })
       .catch((requestError) => {
         if (!active) return
         if (requestError.status === 404 && requestError.message.toLowerCase().includes('jobs not found')) {
@@ -33,6 +38,25 @@ export default function LatestJobs() {
           <Link to="/jobs" className="inline-flex items-center gap-2 text-sm font-bold text-indigo-600 hover:text-indigo-800">Browse all jobs <ArrowRight size={16} /></Link>
         </div>
         <LatestJobCards jobs={jobs} loading={loading} error={error} />
+        {!loading && !error && total > 0 && (
+          <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 px-5 py-5 sm:flex sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-bold text-slate-950">{total.toLocaleString()} {total === 1 ? 'role' : 'roles'} currently open</p>
+              <p className="mt-1 text-sm text-slate-500">Live opportunities posted by hiring teams on Hirenza.</p>
+            </div>
+            <div className="mt-4 sm:mt-0">
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Companies with open roles</p>
+              <div className="flex flex-wrap gap-2 sm:justify-end">
+                {[...new Map(jobs.filter((job) => job.company?.companyName).map((job) => [job.company._id, job.company])).values()].slice(0, 4).map((company) => (
+                  <span key={company._id} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1.5 pl-1.5 pr-3 text-xs font-semibold text-slate-700">
+                    <span className="grid size-7 place-items-center overflow-hidden rounded-full bg-indigo-50 text-indigo-700">{company.logo ? <img src={company.logo} alt="" className="size-full object-cover" /> : company.companyName.charAt(0).toUpperCase()}</span>
+                    {company.companyName}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   )

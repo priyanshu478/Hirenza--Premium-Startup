@@ -40,6 +40,9 @@ export async function apiRequest(path, options = {}) {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('hirenza:unauthorized'))
+    }
     const error = new Error(data.message || `Request failed (${response.status}).`)
     error.status = response.status
     error.retryAfterSeconds = data.retryAfterSeconds

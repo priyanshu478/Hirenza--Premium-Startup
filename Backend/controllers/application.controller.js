@@ -5,9 +5,9 @@ export const applyJob = async (req, res) => {
     try {
         const userId = req.id;
         const jobId = req.params.id;
-        if (!jobId) {
+        if (!/^[a-f\d]{24}$/i.test(jobId)) {
             return res.status(400).json({
-                message: "Job id is required.",
+                message: "Invalid job ID.",
                 success: false
             })
         };
@@ -42,7 +42,8 @@ export const applyJob = async (req, res) => {
             success:true
         })
     } catch (error) {
-        console.log(error);
+        console.error("Error applying to job:", error);
+        return res.status(500).json({ message: "Failed to submit your application.", success: false });
     }
 };
 export const getAppliedJobs = async (req,res) => {
@@ -67,18 +68,25 @@ export const getAppliedJobs = async (req,res) => {
             success:true
         })
     } catch (error) {
-        console.log(error);
+        console.error("Error fetching applied jobs:", error);
+        return res.status(500).json({ message: "Failed to fetch your applications.", success: false });
     }
 }
 // admin dekhega kitna user ne apply kiya hai
 export const getApplicants = async (req,res) => {
     try {
         const jobId = req.params.id;
-        const job = await Job.findById(jobId).populate("company").populate({
+        if (!/^[a-f\d]{24}$/i.test(jobId)) {
+            return res.status(400).json({ message: "Invalid job ID.", success: false });
+        }
+        const job = await Job.findOne({ _id: jobId, created_by: req.id })
+            .populate({ path: "company", select: "companyName logo location" })
+            .populate({
             path:'applications',
             options:{sort:{createdAt:-1}},
             populate:{
-                path:'applicant'
+                path: 'applicant',
+                select: "fullname email phoneNumber profile.bio profile.skills profile.experience profile.resume profile.resumeOriginalName profile.profilePhoto",
             }
         });
         if(!job){
@@ -89,10 +97,11 @@ export const getApplicants = async (req,res) => {
         };
         return res.status(200).json({
             job, 
-            succees:true
+            success:true
         });
     } catch (error) {
-        console.log(error);
+        console.error("Error fetching job applicants:", error);
+        return res.status(500).json({ message: "Failed to fetch applicants.", success: false });
     }
 }
 export const updateStatus = async (req,res) => {
@@ -115,8 +124,11 @@ export const updateStatus = async (req,res) => {
         };
 
         // find the application by applicantion id
-        const application = await Application.findById(applicationId);
-        if(!application){
+        const application = await Application.findById(applicationId).populate({
+            path: "job",
+            select: "created_by",
+        });
+        if(!application || !application.job || application.job.created_by.toString() !== req.id){
             return res.status(404).json({
                 message:"Application not found.",
                 success:false

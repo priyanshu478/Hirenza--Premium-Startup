@@ -5,6 +5,31 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@theme {
+    --color-indigo-50: #fff3ed;
+    --color-indigo-100: #ffe2d6;
+    --color-indigo-200: #ffc4ad;
+    --color-indigo-300: #ffa181;
+    --color-indigo-400: #f77758;
+    --color-indigo-500: #f15a38;
+    --color-indigo-600: #df4728;
+    --color-indigo-700: #c63b20;
+    --color-indigo-800: #9e321d;
+    --color-indigo-900: #762818;
+    --color-indigo-950: #4a2018;
+    --color-slate-50: #f8f8f6;
+    --color-slate-100: #f1f1ee;
+    --color-slate-200: #e4e5e2;
+    --color-slate-300: #d0d2cf;
+    --color-slate-400: #a4a8a6;
+    --color-slate-500: #707780;
+    --color-slate-600: #596270;
+    --color-slate-700: #414c5e;
+    --color-slate-800: #2c394d;
+    --color-slate-900: #202c41;
+    --color-slate-950: #172033;
+}
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Geist Variable', sans-serif;
@@ -49,24 +74,24 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --background: #f8f8f6;
+    --foreground: #172033;
+    --card: #ffffff;
+    --card-foreground: #172033;
+    --popover: #ffffff;
+    --popover-foreground: #172033;
+    --primary: #f15a38;
+    --primary-foreground: #ffffff;
+    --secondary: #f1f1ee;
+    --secondary-foreground: #172033;
+    --muted: #f1f1ee;
+    --muted-foreground: #707780;
+    --accent: #fff3ed;
+    --accent-foreground: #172033;
+    --destructive: #c63b20;
+    --border: #e4e5e2;
+    --input: #e4e5e2;
+    --ring: #f15a38;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -131,6 +156,13 @@
     @apply font-sans;
     scroll-behavior: smooth;
     }
+  a, button, input, select, textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 3px solid #f15a38;
+    outline-offset: 3px;
+  }
 }
 
 .form-control {
@@ -142,6 +174,6 @@ textarea.form-control {
 }
 
 ::selection {
-  background: #c7d2fe;
-  color: #1e1b4b;
+  background: #ffe2d6;
+  color: #172033;
 }

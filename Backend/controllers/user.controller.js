@@ -9,6 +9,12 @@ import { deleteCloudinaryAsset, isValidImageUpload, isValidPdfUpload, uploadImag
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
 const OTP_RESEND_DELAY_MS = 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
+const authCookieOptions = {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+};
 
 function hashOtp(otp, salt) {
     const secret = process.env.SECRET_KEY;
@@ -73,10 +79,15 @@ export const register = async (req, res) => {
         try {
             await sendVerificationEmail({ to: email, fullname, code: otp });
         } catch (emailError) {
-            console.error("Unable to send registration verification email:", emailError);
+            console.error("Unable to send registration verification email:", {
+                code: emailError?.code,
+                command: emailError?.command,
+                responseCode: emailError?.responseCode,
+                message: emailError instanceof Error ? emailError.message : "Unknown email delivery error.",
+            });
             await PendingRegistration.deleteOne({ _id: pending._id });
             return res.status(503).json({
-                message: "We could not send the verification email. Check the email address or try again later.",
+                message: "Email delivery is temporarily unavailable. Please try again later.",
                 success: false,
             });
         }
@@ -156,7 +167,8 @@ export const verifyEmail = async (req, res) => {
 
 export const login = async (req, res) => {
     try {
-        const { email, password, role } = req.body;
+        const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        const { password, role } = req.body || {};
         
         if (!email || !password || !role) {
             return res.status(400).json({
@@ -200,7 +212,10 @@ export const login = async (req, res) => {
             profile: user.profile
         }
 
-        return res.status(200).cookie("token", token, { maxAge: 1 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'strict' }).json({
+        return res.status(200).cookie("token", token, {
+            ...authCookieOptions,
+            maxAge: 24 * 60 * 60 * 1000,
+        }).json({
             message: `Welcome back ${user.fullname}`,
             user,
             success: true
@@ -216,7 +231,7 @@ export const login = async (req, res) => {
 
 export const logout = async (req, res) => {
     try {
-        return res.status(200).cookie("token", "", { maxAge: 0 }).json({
+        return res.status(200).clearCookie("token", authCookieOptions).json({
             message: "Logged out successfully.",
             success: true
         })
@@ -231,7 +246,6 @@ export const logout = async (req, res) => {
 
 export const updateProfile = async (req, res) => {
     try {
-        const { fullname, email, phoneNumber, bio, skills } = req.body;
         const user = await User.findById(req.id);
 
         if (!user) {
@@ -240,13 +254,33 @@ export const updateProfile = async (req, res) => {
                 success: false
             })
         }
+
+        const { fullname, email, phoneNumber, bio, skills } = req.body || {};
+        if (fullname !== undefined && (typeof fullname !== "string" || !fullname.trim())) {
+            return res.status(400).json({ message: "Enter a valid full name.", success: false });
+        }
+        if (phoneNumber !== undefined && (typeof phoneNumber !== "string" || !phoneNumber.trim())) {
+            return res.status(400).json({ message: "Enter a valid phone number.", success: false });
+        }
+        if (bio !== undefined && typeof bio !== "string") {
+            return res.status(400).json({ message: "About you must be text.", success: false });
+        }
+        if (skills !== undefined && typeof skills !== "string") {
+            return res.status(400).json({ message: "Skills must be a comma-separated list.", success: false });
+        }
+        if (email !== undefined) {
+            if (typeof email !== "string" || email.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
+                return res.status(400).json({
+                    message: "Email changes require verification and are not available in profile settings.",
+                    success: false,
+                });
+            }
+        }
+
         if (fullname !== undefined) user.fullname = fullname.trim();
-        if (email !== undefined) user.email = email.trim().toLowerCase();
         if (phoneNumber !== undefined) user.phoneNumber = phoneNumber.trim();
         if (bio !== undefined) user.profile.bio = bio.trim();
-        if (skills !== undefined) {
-            user.profile.skills = skills.split(",").map((skill) => skill.trim()).filter(Boolean);
-        }
+        if (skills !== undefined) user.profile.skills = skills.split(",").map((skill) => skill.trim()).filter(Boolean);
         await user.save();
 
         return res.status(200).json({

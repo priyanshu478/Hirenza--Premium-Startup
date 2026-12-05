@@ -4,7 +4,7 @@ import { deleteCloudinaryAsset, isValidImageUpload, uploadImageBuffer } from "..
 
 export const registerCompany = async (req, res) => {
     try {
-        const { companyName } = req.body;
+        const companyName = typeof req.body?.companyName === "string" ? req.body.companyName.trim() : "";
         if (!companyName) {
             return res.status(400).json({
                 message: "Company name is required.",
@@ -29,25 +29,21 @@ export const registerCompany = async (req, res) => {
             success: true
         })
     } catch (error) {
-        console.log(error);
+        console.error("Error registering company:", error);
+        return res.status(500).json({ message: "Failed to register company.", success: false });
     }
 }
 export const getCompany = async (req, res) => {
     try {
         const userId = req.id; // logged in user id
         const companies = await Company.find({ userId });
-        if (!companies) {
-            return res.status(404).json({
-                message: "Companies not found.",
-                success: false
-            })
-        }
         return res.status(200).json({
             companies,
             success:true
         })
     } catch (error) {
-        console.log(error);
+        console.error("Error fetching companies:", error);
+        return res.status(500).json({ message: "Failed to fetch companies.", success: false });
     }
 }
 // get company by id
@@ -69,7 +65,8 @@ export const getCompanyById = async (req, res) => {
             success: true
         })
     } catch (error) {
-        console.log(error);
+        console.error("Error fetching company:", error);
+        return res.status(500).json({ message: "Failed to fetch company.", success: false });
     }
 }
 export const updateCompany = async (req, res) => {
@@ -86,10 +83,24 @@ export const updateCompany = async (req, res) => {
                 success: false
             })
         }
-        if (companyName !== undefined) company.companyName = companyName.trim();
-        if (description !== undefined) company.description = description.trim();
-        if (website !== undefined) company.website = website.trim();
-        if (location !== undefined) company.location = location.trim();
+        if (companyName !== undefined) {
+            if (typeof companyName !== "string" || !companyName.trim()) {
+                return res.status(400).json({ message: "Company name cannot be empty.", success: false });
+            }
+            company.companyName = companyName.trim();
+        }
+        if (description !== undefined) {
+            if (typeof description !== "string") return res.status(400).json({ message: "Company description must be text.", success: false });
+            company.description = description.trim();
+        }
+        if (website !== undefined) {
+            if (typeof website !== "string") return res.status(400).json({ message: "Company website must be text.", success: false });
+            company.website = website.trim();
+        }
+        if (location !== undefined) {
+            if (typeof location !== "string") return res.status(400).json({ message: "Company location must be text.", success: false });
+            company.location = location.trim();
+        }
         await company.save();
         return res.status(200).json({
             message:"Company information updated.",

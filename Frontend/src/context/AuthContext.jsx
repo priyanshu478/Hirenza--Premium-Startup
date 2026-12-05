@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { apiRequest } from '../lib/api.js'
 
 const AuthContext = createContext(null)
@@ -13,6 +13,15 @@ function getStoredUser() {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(getStoredUser)
+
+  useEffect(() => {
+    const clearExpiredSession = () => {
+      localStorage.removeItem('hirenza-user')
+      setUser(null)
+    }
+    window.addEventListener('hirenza:unauthorized', clearExpiredSession)
+    return () => window.removeEventListener('hirenza:unauthorized', clearExpiredSession)
+  }, [])
 
   const signIn = (nextUser) => {
     localStorage.setItem('hirenza-user', JSON.stringify(nextUser))

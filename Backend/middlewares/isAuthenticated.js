@@ -1,9 +1,10 @@
 import jwt from "jsonwebtoken";
 
+const isProduction = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
 const authCookieOptions = {
     httpOnly: true,
-    sameSite: "strict",
-    secure: process.env.NODE_ENV === "production",
+    sameSite: isProduction ? "none" : "strict",
+    secure: isProduction,
     path: "/",
 };
 

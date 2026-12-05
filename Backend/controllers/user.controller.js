@@ -9,10 +9,11 @@ import { deleteCloudinaryAsset, isValidImageUpload, isValidPdfUpload, uploadImag
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
 const OTP_RESEND_DELAY_MS = 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
+const isProduction = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
 const authCookieOptions = {
     httpOnly: true,
-    sameSite: "strict",
-    secure: process.env.NODE_ENV === "production",
+    sameSite: isProduction ? "none" : "strict",
+    secure: isProduction,
     path: "/",
 };
 

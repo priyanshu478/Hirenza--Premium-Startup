@@ -1,4 +1,5 @@
-const API_BASE = '/api/v1'
+const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+const API_BASE = `${API_ORIGIN}/api/v1`
 
 export async function apiRequest(path, options = {}) {
   const { body, headers = {}, ...requestOptions } = options
@@ -22,11 +23,11 @@ export async function apiRequest(path, options = {}) {
       body: requestBody,
     })
   } catch {
-    throw new Error('Could not reach the backend. Start the Backend server on port 2000 and try again.')
+    throw new Error('Could not reach the API service. Check your connection and try again.')
   }
 
   if (response.status === 502 || response.status === 504) {
-    throw new Error('The Backend server is unavailable. Start it on port 2000, then retry.')
+    throw new Error('The API service is temporarily unavailable. Please try again later.')
   }
 
   const text = await response.text()

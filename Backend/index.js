@@ -26,7 +26,7 @@ if (process.env.NODE_ENV === "production" && configuredOrigins.length === 0) {
 
 const allowedOrigins = configuredOrigins.length
   ? configuredOrigins
-  : ["http://localhost:5173"];
+  : [process.env.FRONTEND_URL || "http://localhost:5173"];
 
 // middleware
 app.use(express.json());

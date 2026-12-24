@@ -3,7 +3,21 @@ import { ImagePlus, X } from 'lucide-react'
 import { apiRequest } from '../lib/api.js'
 
 export default function UpdateProfileDialog({ open, onClose, user, onUpdated }) {
-  const [form, setForm] = useState({ fullname: '', email: '', phoneNumber: '', bio: '', skills: '' })
+  // const [form, setForm] = useState({ fullname: '', email: '', phoneNumber: '', bio: '', skills: '' })
+  const [form, setForm] = useState({
+  fullname: '',
+  email: '',
+  phoneNumber: '',
+  bio: '',
+  skills: '',
+  degree: '',
+  branch: '',
+  graduationYear: '',
+  experienceYears: '0',
+  location: '',
+  jobType: 'full-time',
+  minSalary: '0'
+})
   const [profilePhoto, setProfilePhoto] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -16,6 +30,22 @@ export default function UpdateProfileDialog({ open, onClose, user, onUpdated }) 
       phoneNumber: user?.phoneNumber || '',
       bio: user?.profile?.bio || '',
       skills: (user?.profile?.skills || []).join(', '),
+
+      degree: user?.profile?.education?.degree || '',
+      branch: user?.profile?.education?.branch || '',
+      graduationYear:
+        user?.profile?.education?.graduationYear || '',
+
+      experienceYears:
+        String(user?.profile?.experienceYears ?? 0),
+
+      location: user?.profile?.location || '',
+
+      jobType:
+        user?.profile?.preferences?.jobType || 'full-time',
+
+      minSalary:
+        String(user?.profile?.preferences?.minSalary ?? 0)
     })
     setProfilePhoto(null)
     setError('')
@@ -29,7 +59,35 @@ export default function UpdateProfileDialog({ open, onClose, user, onUpdated }) 
     setLoading(true)
     let updatedUser
     try {
-      const data = await apiRequest('/user/profile/update', { method: 'POST', body: form })
+      // const data = await apiRequest('/user/profile/update', { method: 'POST', body: form })
+      const payload = {
+        fullname: form.fullname,
+        email: form.email,
+        phoneNumber: form.phoneNumber,
+        bio: form.bio,
+        skills: form.skills,
+
+        education: {
+          degree: form.degree,
+          branch: form.branch,
+          graduationYear: form.graduationYear
+            ? Number(form.graduationYear)
+            : null
+        },
+
+        experienceYears: Number(form.experienceYears),
+        location: form.location,
+
+        preferences: {
+          jobType: form.jobType,
+          minSalary: Number(form.minSalary)
+        }
+      }
+
+      const data = await apiRequest('/user/profile/update', {
+        method: 'POST',
+        body: payload
+      })
       if (!data.user) throw new Error('The server did not return your updated profile.')
       updatedUser = data.user
       if (profilePhoto) {
@@ -76,7 +134,153 @@ export default function UpdateProfileDialog({ open, onClose, user, onUpdated }) 
           <label className="block text-sm font-semibold text-slate-700">Verified email<input type="email" name="email" value={form.email} readOnly aria-describedby="profile-email-help" className="form-control cursor-not-allowed bg-slate-50 text-slate-500" /><span id="profile-email-help" className="mt-1 block text-xs font-normal text-slate-500">Changing your email requires a new verification flow.</span></label>
           <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">Phone number<input required name="phoneNumber" value={form.phoneNumber} onChange={(event) => setForm({ ...form, phoneNumber: event.target.value })} className="form-control" /></label>
           <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">About you<textarea name="bio" rows="3" value={form.bio} onChange={(event) => setForm({ ...form, bio: event.target.value })} placeholder="A short introduction" className="form-control" /></label>
-          <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">Skills <span className="font-normal text-slate-400">(separate with commas)</span><input name="skills" value={form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="React, Product design, Communication" className="form-control" /></label>
+          
+          {/* Skills */}
+          <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">
+            Skills
+            <span className="font-normal text-slate-400">
+              (separate with commas)
+            </span>
+            <input
+              name="skills"
+              value={form.skills}
+              onChange={(event) =>
+                setForm({ ...form, skills: event.target.value })
+              }
+              placeholder="React, Product design, Communication"
+              className="form-control"
+            />
+          </label>
+
+          {/* Education */}
+          <div className="sm:col-span-2">
+            <h3 className="text-base font-bold text-slate-900">
+              Education
+            </h3>
+          </div>
+
+          <label className="block text-sm font-semibold text-slate-700">
+            Degree
+            <input
+              name="degree"
+              value={form.degree}
+              onChange={(e) =>
+                setForm({ ...form, degree: e.target.value })
+              }
+              placeholder="B.Tech"
+              className="form-control"
+            />
+          </label>
+
+          <label className="block text-sm font-semibold text-slate-700">
+            Branch / Specialization
+            <input
+              name="branch"
+              value={form.branch}
+              onChange={(e) =>
+                setForm({ ...form, branch: e.target.value })
+              }
+              placeholder="Computer Science and Engineering"
+              className="form-control"
+            />
+          </label>
+
+          <label className="block text-sm font-semibold text-slate-700">
+            Graduation year
+            <input
+              type="number"
+              min="1950"
+              max="2100"
+              name="graduationYear"
+              value={form.graduationYear}
+              onChange={(e) =>
+                setForm({ ...form, graduationYear: e.target.value })
+              }
+              placeholder="2027"
+              className="form-control"
+            />
+          </label>
+
+          {/* Experience */}
+          <div className="sm:col-span-2">
+            <h3 className="text-base font-bold text-slate-900">
+              Experience
+            </h3>
+          </div>
+
+          <label className="block text-sm font-semibold text-slate-700">
+            Total experience (years)
+            <input
+              type="number"
+              min="0"
+              max="60"
+              step="0.5"
+              name="experienceYears"
+              value={form.experienceYears}
+              onChange={(e) =>
+                setForm({ ...form, experienceYears: e.target.value })
+              }
+              className="form-control"
+            />
+            <span className="mt-1 block text-xs font-normal text-slate-500">
+              Freshers can enter 0.
+            </span>
+          </label>
+
+          <label className="block text-sm font-semibold text-slate-700">
+            Current location
+            <input
+              name="location"
+              value={form.location}
+              onChange={(e) =>
+                setForm({ ...form, location: e.target.value })
+              }
+              placeholder="Ranchi, Jharkhand"
+              className="form-control"
+            />
+          </label>
+
+          {/* Job Preferences */}
+          <div className="sm:col-span-2">
+            <h3 className="text-base font-bold text-slate-900">
+              Job preferences
+            </h3>
+          </div>
+
+          <label className="block text-sm font-semibold text-slate-700">
+            Preferred job type
+            <select
+              name="jobType"
+              value={form.jobType}
+              onChange={(e) =>
+                setForm({ ...form, jobType: e.target.value })
+              }
+              className="form-control"
+            >
+              <option value="full-time">Full-time</option>
+              <option value="part-time">Part-time</option>
+              <option value="contract">Contract</option>
+              <option value="internship">Internship</option>
+            </select>
+          </label>
+
+          <label className="block text-sm font-semibold text-slate-700">
+            Minimum expected salary
+            <input
+              type="number"
+              min="0"
+              name="minSalary"
+              value={form.minSalary}
+              onChange={(e) =>
+                setForm({ ...form, minSalary: e.target.value })
+              }
+              className="form-control"
+            />
+            <span className="mt-1 block text-xs font-normal text-slate-500">
+              Use the same unit as the salary entered in job listings.
+            </span>
+          </label>
+
           <div className="sm:col-span-2">
             <p className="text-sm font-semibold text-slate-700">Profile photo <span className="font-normal text-slate-400">(JPG, PNG, WEBP; max 5 MB)</span></p>
             <label className="mt-2 flex cursor-pointer items-center gap-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 transition hover:border-indigo-300 hover:bg-orange-50/50 focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-100">

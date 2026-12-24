@@ -305,47 +305,304 @@ export const logout = async (req, res) => {
     }
 }
 
+// export const updateProfile = async (req, res) => {
+//     try {
+//         const user = await User.findById(req.id);
+
+//         if (!user) {
+//             return res.status(400).json({
+//                 message: "User not found.",
+//                 success: false
+//             })
+//         }
+
+//         const { fullname, email, phoneNumber, bio, skills } = req.body || {};
+//         if (fullname !== undefined && (typeof fullname !== "string" || !fullname.trim())) {
+//             return res.status(400).json({ message: "Enter a valid full name.", success: false });
+//         }
+//         if (phoneNumber !== undefined && (typeof phoneNumber !== "string" || !phoneNumber.trim())) {
+//             return res.status(400).json({ message: "Enter a valid phone number.", success: false });
+//         }
+//         if (bio !== undefined && typeof bio !== "string") {
+//             return res.status(400).json({ message: "About you must be text.", success: false });
+//         }
+//         if (skills !== undefined && typeof skills !== "string") {
+//             return res.status(400).json({ message: "Skills must be a comma-separated list.", success: false });
+//         }
+//         if (email !== undefined) {
+//             if (typeof email !== "string" || email.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
+//                 return res.status(400).json({
+//                     message: "Email changes require verification and are not available in profile settings.",
+//                     success: false,
+//                 });
+//             }
+//         }
+
+//         if (fullname !== undefined) user.fullname = fullname.trim();
+//         if (phoneNumber !== undefined) user.phoneNumber = phoneNumber.trim();
+//         if (bio !== undefined) user.profile.bio = bio.trim();
+//         if (skills !== undefined) user.profile.skills = skills.split(",").map((skill) => skill.trim()).filter(Boolean);
+//         await user.save();
+
+//         return res.status(200).json({
+//             message:"Profile updated successfully.",
+//             user: {
+//                 _id: user._id,
+//                 fullname: user.fullname,
+//                 email: user.email,
+//                 phoneNumber: user.phoneNumber,
+//                 role: user.role,
+//                 profile: user.profile
+//             },
+//             success:true
+//         })
+//     } catch (error) {
+//         console.error("Error updating user profile:", error);
+//         return res.status(error.statusCode || 500).json({
+//             message: error.statusCode ? error.message : "Failed to update profile. Please try again.",
+//             success: false
+//         });
+//     }
+// }
+
+// Is function mein existing email verification restriction aur profile update response preserve kiya gaya hai. Resume/photo upload ke separate controllers ko change nahi karna hai.
+
 export const updateProfile = async (req, res) => {
     try {
+        console.log(
+            "Education schema:",
+            User.schema.path("profile.education.degree")
+        );
+
+        console.log(
+            "Experience schema:",
+            User.schema.path("profile.experienceYears")
+        );
+
+        console.log(
+            "Location schema:",
+            User.schema.path("profile.location")
+        );
         const user = await User.findById(req.id);
 
         if (!user) {
             return res.status(400).json({
                 message: "User not found.",
                 success: false
-            })
+            });
         }
 
-        const { fullname, email, phoneNumber, bio, skills } = req.body || {};
-        if (fullname !== undefined && (typeof fullname !== "string" || !fullname.trim())) {
-            return res.status(400).json({ message: "Enter a valid full name.", success: false });
+        const {
+            fullname,
+            email,
+            phoneNumber,
+            bio,
+            skills,
+            education,
+            experienceYears,
+            location,
+            preferences
+        } = req.body || {};
+
+        // Basic Validation
+        if (
+            fullname !== undefined &&
+            (typeof fullname !== "string" || !fullname.trim())
+        ) {
+            return res.status(400).json({
+                message: "Enter a valid full name.",
+                success: false
+            });
         }
-        if (phoneNumber !== undefined && (typeof phoneNumber !== "string" || !phoneNumber.trim())) {
-            return res.status(400).json({ message: "Enter a valid phone number.", success: false });
+
+        if (
+            phoneNumber !== undefined &&
+            (typeof phoneNumber !== "string" || !phoneNumber.trim())
+        ) {
+            return res.status(400).json({
+                message: "Enter a valid phone number.",
+                success: false
+            });
         }
+
         if (bio !== undefined && typeof bio !== "string") {
-            return res.status(400).json({ message: "About you must be text.", success: false });
+            return res.status(400).json({
+                message: "About you must be text.",
+                success: false
+            });
         }
+
         if (skills !== undefined && typeof skills !== "string") {
-            return res.status(400).json({ message: "Skills must be a comma-separated list.", success: false });
+            return res.status(400).json({
+                message: "Skills must be a comma-separated list.",
+                success: false
+            });
         }
+
+        // Email Validation
         if (email !== undefined) {
-            if (typeof email !== "string" || email.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
+            if (
+                typeof email !== "string" ||
+                email.trim().toLowerCase() !== user.email.trim().toLowerCase()
+            ) {
                 return res.status(400).json({
-                    message: "Email changes require verification and are not available in profile settings.",
-                    success: false,
+                    message: "Email changes require verification.",
+                    success: false
                 });
             }
         }
 
-        if (fullname !== undefined) user.fullname = fullname.trim();
-        if (phoneNumber !== undefined) user.phoneNumber = phoneNumber.trim();
-        if (bio !== undefined) user.profile.bio = bio.trim();
-        if (skills !== undefined) user.profile.skills = skills.split(",").map((skill) => skill.trim()).filter(Boolean);
+        // Education Validation
+        if (education !== undefined) {
+            if (
+                !education ||
+                typeof education !== "object" ||
+                Array.isArray(education)
+            ) {
+                return res.status(400).json({
+                    message: "Invalid education details.",
+                    success: false
+                });
+            }
+
+            const {
+                degree = "",
+                branch = "",
+                graduationYear = null
+            } = education;
+
+            if (
+                typeof degree !== "string" ||
+                typeof branch !== "string"
+            ) {
+                return res.status(400).json({
+                    message: "Degree and branch must be text.",
+                    success: false
+                });
+            }
+
+            const year = graduationYear === "" ? null : graduationYear;
+
+            if (
+                year !== null &&
+                (!Number.isInteger(Number(year)) ||
+                    Number(year) < 1950 ||
+                    Number(year) > 2100)
+            ) {
+                return res.status(400).json({
+                    message: "Enter a valid graduation year.",
+                    success: false
+                });
+            }
+
+            user.profile.education = {
+                degree: degree.trim(),
+                branch: branch.trim(),
+                graduationYear: year === null ? null : Number(year)
+            };
+        }
+
+        // Experience Validation
+        if (experienceYears !== undefined) {
+            const years = Number(experienceYears);
+
+            if (
+                !Number.isFinite(years) ||
+                years < 0 ||
+                years > 60
+            ) {
+                return res.status(400).json({
+                    message: "Enter valid experience in years.",
+                    success: false
+                });
+            }
+
+            user.profile.experienceYears = years;
+        }
+
+        // Location Validation
+        if (location !== undefined) {
+            if (typeof location !== "string") {
+                return res.status(400).json({
+                    message: "Location must be text.",
+                    success: false
+                });
+            }
+
+            user.profile.location = location.trim();
+        }
+
+        // Job Preferences Validation
+        if (preferences !== undefined) {
+            const allowedJobTypes = [
+                "full-time",
+                "part-time",
+                "contract",
+                "internship"
+            ];
+
+            if (
+                !preferences ||
+                typeof preferences !== "object" ||
+                Array.isArray(preferences)
+            ) {
+                return res.status(400).json({
+                    message: "Invalid job preferences.",
+                    success: false
+                });
+            }
+
+            const jobType = preferences.jobType;
+            const minSalary = Number(preferences.minSalary);
+
+            if (!allowedJobTypes.includes(jobType)) {
+                return res.status(400).json({
+                    message: "Select a valid job type.",
+                    success: false
+                });
+            }
+
+            if (
+                !Number.isFinite(minSalary) ||
+                minSalary < 0
+            ) {
+                return res.status(400).json({
+                    message: "Enter a valid minimum salary.",
+                    success: false
+                });
+            }
+
+            user.profile.preferences = {
+                jobType,
+                minSalary
+            };
+        }
+
+        // Update Existing Profile Fields
+        if (fullname !== undefined) {
+            user.fullname = fullname.trim();
+        }
+
+        if (phoneNumber !== undefined) {
+            user.phoneNumber = phoneNumber.trim();
+        }
+
+        if (bio !== undefined) {
+            user.profile.bio = bio.trim();
+        }
+
+        if (skills !== undefined) {
+            user.profile.skills = skills
+                .split(",")
+                .map((skill) => skill.trim())
+                .filter(Boolean);
+        }
+
+        // Save Updated Profile
         await user.save();
 
         return res.status(200).json({
-            message:"Profile updated successfully.",
+            message: "Profile updated successfully.",
             user: {
                 _id: user._id,
                 fullname: user.fullname,
@@ -354,16 +611,21 @@ export const updateProfile = async (req, res) => {
                 role: user.role,
                 profile: user.profile
             },
-            success:true
-        })
+            success: true
+        });
+
     } catch (error) {
         console.error("Error updating user profile:", error);
+
         return res.status(error.statusCode || 500).json({
-            message: error.statusCode ? error.message : "Failed to update profile. Please try again.",
+            message: error.statusCode
+                ? error.message
+                : "Failed to update profile. Please try again.",
             success: false
         });
     }
-}
+};
+
 
 async function uploadProfileAsset(req, res, assetType) {
     let uploadedAsset;

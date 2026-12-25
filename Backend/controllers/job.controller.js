@@ -35,7 +35,12 @@ export const postJob = async (req, res) => {
         const experienceValue = Number(experience);
         const positionValue = Number(position);
 
-        const parsedRequirements = typeof requirements === "string"
+        const parsedRequirements = Array.isArray(requirements)
+        ? requirements
+            .filter((requirement) => typeof requirement === "string")
+            .map((requirement) => requirement.trim())
+            .filter(Boolean)
+        : typeof requirements === "string"
             ? requirements.split(",").map((requirement) => requirement.trim()).filter(Boolean)
             : [];
 
@@ -51,7 +56,7 @@ export const postJob = async (req, res) => {
         if (
             typeof title !== "string" || !title.trim()
             || typeof description !== "string" || !description.trim()
-            || typeof requirements !== "string" || parsedRequirements.length === 0
+            || parsedRequirements.length === 0
             || salary === undefined || salary === null || (typeof salary === "string" && !salary.trim())
             || !Number.isFinite(salaryValue) || salaryValue < 0
             || typeof location !== "string" || !location.trim()

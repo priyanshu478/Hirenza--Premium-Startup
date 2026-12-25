@@ -1,5 +1,6 @@
 import { Application } from "../models/application.model.js";
 import { Job } from "../models/job.model.js";
+import { rankCandidatesInBatches } from "../services/aiMatcher.service.js";
 
 export const checkApplication = async (req, res) => {
     try {
@@ -202,3 +203,88 @@ export const updateStatus = async (req,res) => {
         });
     }
 }
+
+
+
+export const rankApplicantsWithAI = async (req, res) => {
+    try {
+        const jobId = req.params.id;
+
+        if (!/^[a-f\d]{24}$/i.test(jobId)) {
+            return res.status(400).json({
+                message: "Invalid job ID.",
+                success: false
+            });
+        }
+
+        const job = await Job.findOne({
+            _id: jobId,
+            created_by: req.id
+        }).select(
+            "requirements experienceLevel salary location jobType"
+        );
+
+        if (!job) {
+            return res.status(404).json({
+                message: "Job not found.",
+                success: false
+            });
+        }
+
+        const applications = await Application.find({
+            job: jobId,
+            status: "pending"
+        }).populate({
+            path: "applicant",
+            select: "profile.skills profile.experienceYears profile.education.degree profile.location profile.preferences.minSalary"
+        });
+
+        const safeJob = {
+            id: job._id.toString(),
+            requirements: job.requirements,
+            experienceLevel: job.experienceLevel,
+            salary: job.salary,
+            location: job.location,
+            jobType: job.jobType
+        };
+
+        const safeCandidates = applications
+            .filter(application => application.applicant)
+            .map(application => {
+                const applicant = application.applicant;
+                const profile = applicant.profile || {};
+
+                return {
+                    id: applicant._id.toString(),
+                    profile: {
+                        skills: profile.skills || [],
+                        experienceYears: profile.experienceYears ?? 0,
+                        education: {
+                            degree: profile.education?.degree || null
+                        },
+                        location: profile.location || null,
+                        preferences: {
+                            minSalary: profile.preferences?.minSalary ?? 0
+                        }
+                    }
+                };
+            });
+
+        const result = await rankCandidatesInBatches(
+    safeJob,
+    safeCandidates
+);
+
+return res.status(200).json({
+    ...result,
+    success: true
+});
+    } catch (error) {
+        console.error("AI applicant ranking failed:", error.message);
+
+        return res.status(502).json({
+            message: "AI ranking service is temporarily unavailable.",
+            success: false
+        });
+    }
+};

@@ -26,7 +26,8 @@ export const postJob = async (req, res) => {
             jobType,
             experience,
             position,
-            companyId
+            companyId,
+            minEducation
         } = req.body;
 
         const userId = req.id;
@@ -65,6 +66,14 @@ export const postJob = async (req, res) => {
             || !Number.isFinite(experienceValue) || experienceValue < 0
             || !Number.isInteger(positionValue) || positionValue < 1
             || typeof companyId !== "string" || !/^[a-f\d]{24}$/i.test(companyId)
+            || (
+                minEducation !== undefined
+                && minEducation !== null
+                && (
+                    typeof minEducation !== "string"
+                    || !["high school", "diploma", "bachelors", "masters", "phd"].includes(minEducation)
+                )
+            )
         ) {
             return res.status(400).json({
                 message: "Complete every required job field with valid values.",
@@ -86,6 +95,7 @@ export const postJob = async (req, res) => {
             description: description.trim(),
             requirements: parsedRequirements,
             requiredSkills: parsedRequiredSkills,
+            minEducation: minEducation || null,
             salary: salaryValue,
             location: location.trim(),
             jobType,

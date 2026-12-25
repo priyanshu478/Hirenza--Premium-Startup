@@ -17,6 +17,11 @@ const jobSchema = new mongoose.Schema({
         type: [String],
         default: [],
     },
+    minEducation: {
+        type: String,
+        enum: ["high school", "diploma", "bachelors", "masters", "phd"],
+        default: null,
+    },
     salary: {
         type: Number,
         required: true,

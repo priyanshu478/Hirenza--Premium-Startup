@@ -177,6 +177,25 @@ class MongoAIMapper:
             if requirement.strip()
         ]
 
+        min_education = job.get("minEducation")
+
+        if min_education is not None:
+            if not isinstance(min_education, str):
+                raise ValueError("Minimum education must be a string.")
+
+            min_education = min_education.strip().lower() or None
+
+            valid_education_levels = {
+                "high school",
+                "diploma",
+                "bachelors",
+                "masters",
+                "phd",
+            }
+
+            if min_education is not None and min_education not in valid_education_levels:
+                raise ValueError("Invalid minimum education level.")
+
         experience = job.get("experienceLevel")
 
         if experience is not None:
@@ -227,6 +246,7 @@ class MongoAIMapper:
             "id": self._get_id(job),
             "required_skills": required_skills,
             "min_experience": experience,
+            "min_education": min_education,
             "location": location,
             "remote_ok": False,
             "meta": {

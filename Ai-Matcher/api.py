@@ -289,6 +289,7 @@ class MongoJob(StrictModel):
     id: str
     requirements: list[str] = Field(default_factory=list)
     requiredSkills: list[str] = Field(default_factory=list)
+    minEducation: str | None = None
     experienceLevel: float | None = None
     salary: float | None = None
     location: str | None = None

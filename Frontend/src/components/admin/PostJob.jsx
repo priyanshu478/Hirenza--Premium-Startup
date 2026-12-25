@@ -9,6 +9,7 @@ const initialForm = {
   description: '',
   requirements: '',
   requiredSkills: '',
+  minEducation: '',
   salary: '',
   location: '',
   jobType: 'full-time',
@@ -177,6 +178,23 @@ export default function PostJob() {
               className="form-control"
             />
           </label>
+
+          <label className="block text-sm font-semibold text-slate-700">
+            Minimum Education
+            <select
+              name="minEducation"
+              value={form.minEducation}
+              onChange={update}
+              className="form-control"
+            >
+              <option value="">No specific requirement</option>
+              <option value="high school">High School (10th/12th)</option>
+              <option value="diploma">Diploma</option>
+              <option value="bachelors">Bachelor's (B.Tech, B.E., BCA, etc.)</option>
+              <option value="masters">Master's (M.Tech, MBA, M.Sc., etc.)</option>
+              <option value="phd">PhD</option>
+            </select>
+        </label>
 
           <label className="block text-sm font-semibold text-slate-700">
             Annual salary (₹)

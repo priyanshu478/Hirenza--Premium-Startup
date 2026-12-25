@@ -243,6 +243,7 @@ export const rankApplicantsWithAI = async (req, res) => {
             id: job._id.toString(),
             requirements: job.requirements,
             requiredSkills: job.requiredSkills || [],
+            minEducation: job.minEducation || null,
             experienceLevel: job.experienceLevel,
             salary: job.salary,
             location: job.location,

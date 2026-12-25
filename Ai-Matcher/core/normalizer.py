@@ -3,21 +3,139 @@ import math
 
 # Curated synonym-to-canonical mapping
 SKILL_SYNONYMS = {
+    # JavaScript
     "js": "javascript",
     "es6": "javascript",
+    "ecmascript": "javascript",
+
+    # React
     "reactjs": "react",
     "react.js": "react",
+
+    # Node and backend
     "node": "node.js",
     "nodejs": "node.js",
+    "expressjs": "express",
+    "express.js": "express",
+
+    # Python
     "py": "python",
     "python3": "python",
+
+    # Machine learning
     "ml": "machine learning",
     "sklearn": "scikit-learn",
+    "scikit learn": "scikit-learn",
+
+    # Databases
+    "mongo": "mongodb",
+    "mongo db": "mongodb",
     "postgres": "postgresql",
-    "aws cloud": "aws"
+    "postgre sql": "postgresql",
+
+    # Cloud
+    "aws cloud": "aws",
+    "amazon web services": "aws",
+    "google cloud platform": "gcp",
+
+    # TypeScript
+    "ts": "typescript",
+
+    # C++
+    "cpp": "c++",
+    "cplusplus": "c++",
+
+    # Next.js
+    "nextjs": "next.js",
+
+    # Other common aliases
+    "tailwind": "tailwind css",
+    "ms sql": "sql server",
+    "mssql": "sql server",
 }
 
-CANONICAL_SKILLS = sorted(set(SKILL_SYNONYMS.values()))
+CANONICAL_SKILLS = sorted(set(SKILL_SYNONYMS.values()) | {
+    # Programming languages
+    "python",
+    "javascript",
+    "typescript",
+    "java",
+    "c",
+    "c++",
+    "c#",
+    "go",
+    "golang",
+    "rust",
+    "php",
+    "ruby",
+    "kotlin",
+    "swift",
+
+    # Frontend
+    "html",
+    "css",
+    "react",
+    "angular",
+    "vue",
+    "next.js",
+    "tailwind css",
+    "bootstrap",
+    "redux",
+
+    # Backend
+    "node.js",
+    "express",
+    "django",
+    "flask",
+    "fastapi",
+    "spring boot",
+    "spring",
+    "asp.net",
+    "rest api",
+    "graphql",
+
+    # Databases
+    "mongodb",
+    "mysql",
+    "postgresql",
+    "sql",
+    "sql server",
+    "redis",
+    "sqlite",
+    "firebase",
+
+    # Tools and cloud
+    "git",
+    "github",
+    "docker",
+    "kubernetes",
+    "aws",
+    "azure",
+    "gcp",
+    "linux",
+    "jenkins",
+
+    # AI / Data
+    "machine learning",
+    "deep learning",
+    "artificial intelligence",
+    "data science",
+    "data analysis",
+    "pandas",
+    "numpy",
+    "scikit-learn",
+    "tensorflow",
+    "pytorch",
+    "opencv",
+
+    # Design and testing
+    "figma",
+    "ui/ux",
+    "selenium",
+    "pytest",
+    "jest",
+})
+
 
 
 class SkillNormalizer:

@@ -221,7 +221,7 @@ export const rankApplicantsWithAI = async (req, res) => {
             _id: jobId,
             created_by: req.id
         }).select(
-            "requirements experienceLevel salary location jobType"
+            "requirements requiredSkills experienceLevel salary location jobType"
         );
 
         if (!job) {
@@ -242,6 +242,7 @@ export const rankApplicantsWithAI = async (req, res) => {
         const safeJob = {
             id: job._id.toString(),
             requirements: job.requirements,
+            requiredSkills: job.requiredSkills || [],
             experienceLevel: job.experienceLevel,
             salary: job.salary,
             location: job.location,

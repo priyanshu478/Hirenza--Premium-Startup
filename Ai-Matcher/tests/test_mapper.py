@@ -452,3 +452,129 @@ def test_job_valid_job_type_accepted(
     result = mapper.map_job_to_ai(job)
 
     assert result["meta"]["job_type"] == valid_job_type
+
+
+
+# --------------------------------------------------
+# Required technical skills mapping tests
+# --------------------------------------------------
+
+def test_job_required_skills_mapping(mapper, job):
+    job["requirements"] = [
+        "Problem Framing & Strategy",
+        "Systems Thinking & Scale",
+        "End-to-End Execution",
+    ]
+    job["requiredSkills"] = [
+        "React",
+        "JavaScript",
+        "MongoDB",
+        "ExpressJS",
+        "NodeJS",
+    ]
+
+    result = mapper.map_job_to_ai(job)
+
+    assert result["required_skills"] == {
+        "react": 1.0,
+        "javascript": 1.0,
+        "mongodb": 1.0,
+        "express": 1.0,
+        "node.js": 1.0,
+    }
+
+    assert len(result["unscored_requirements"]) == 3
+
+
+def test_job_descriptive_requirements_not_scored_as_skills(mapper, job):
+    job["requirements"] = [
+        "Problem solving",
+        "Communication",
+        "End-to-end execution",
+    ]
+    job["requiredSkills"] = []
+
+    result = mapper.map_job_to_ai(job)
+
+    assert result["required_skills"] == {}
+
+
+def test_job_required_skills_deduplicated(mapper, job):
+    job["requiredSkills"] = [
+        "React",
+        "ReactJS",
+        "MongoDB",
+        "Mongo DB",
+    ]
+
+    result = mapper.map_job_to_ai(job)
+
+    assert result["required_skills"] == {
+        "react": 1.0,
+        "mongodb": 1.0,
+    }
+
+
+def test_job_legacy_requirements_fallback(mapper, job):
+    job.pop("requiredSkills", None)
+
+    result = mapper.map_job_to_ai(job)
+
+    assert result["required_skills"] == {
+        "react": 1.0,
+        "node.js": 1.0,
+    }
+
+
+@pytest.mark.parametrize(
+    "invalid_skills",
+    ["React, MongoDB", "", False, 0, {}],
+)
+def test_job_invalid_required_skills_rejected(
+    mapper, job, invalid_skills
+):
+    job["requiredSkills"] = invalid_skills
+
+    with pytest.raises(
+        ValueError,
+        match="Job required skills must be a list",
+    ):
+        mapper.map_job_to_ai(job)
+
+
+@pytest.mark.parametrize(
+    "invalid_skill",
+    [123, None, True, [], {}],
+)
+def test_job_non_string_required_skill_rejected(
+    mapper, job, invalid_skill
+):
+    job["requiredSkills"] = ["React", invalid_skill]
+
+    with pytest.raises(
+        ValueError,
+        match="Each required skill must be a string",
+    ):
+        mapper.map_job_to_ai(job)
+
+
+def test_job_direct_canonical_skills_mapping(mapper, job):
+    job["requiredSkills"] = [
+        "Java",
+        "HTML",
+        "CSS",
+        "Docker",
+        "Figma",
+        "TensorFlow",
+    ]
+
+    result = mapper.map_job_to_ai(job)
+
+    assert result["required_skills"] == {
+        "java": 1.0,
+        "html": 1.0,
+        "css": 1.0,
+        "docker": 1.0,
+        "figma": 1.0,
+        "tensorflow": 1.0,
+    }

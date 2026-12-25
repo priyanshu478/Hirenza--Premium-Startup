@@ -16,15 +16,38 @@ function queryNumber(value) {
 // admin post krega job
 export const postJob = async (req, res) => {
     try {
-        const { title, description, requirements, salary, location, jobType, experience, position, companyId } = req.body;
+        const {
+            title,
+            description,
+            requirements,
+            requiredSkills,
+            salary,
+            location,
+            jobType,
+            experience,
+            position,
+            companyId
+        } = req.body;
+
         const userId = req.id;
 
         const salaryValue = Number(salary);
         const experienceValue = Number(experience);
         const positionValue = Number(position);
+
         const parsedRequirements = typeof requirements === "string"
             ? requirements.split(",").map((requirement) => requirement.trim()).filter(Boolean)
             : [];
+
+        const parsedRequiredSkills = Array.isArray(requiredSkills)
+            ? requiredSkills
+                .filter((skill) => typeof skill === "string")
+                .map((skill) => skill.trim())
+                .filter(Boolean)
+            : typeof requiredSkills === "string"
+                ? requiredSkills.split(",").map((skill) => skill.trim()).filter(Boolean)
+                : [];
+
         if (
             typeof title !== "string" || !title.trim()
             || typeof description !== "string" || !description.trim()
@@ -41,10 +64,11 @@ export const postJob = async (req, res) => {
             return res.status(400).json({
                 message: "Complete every required job field with valid values.",
                 success: false
-            })
-        };
+            });
+        }
 
         const company = await Company.findOne({ _id: companyId, userId });
+
         if (!company) {
             return res.status(404).json({
                 message: "Select a company that belongs to your account.",
@@ -56,6 +80,7 @@ export const postJob = async (req, res) => {
             title: title.trim(),
             description: description.trim(),
             requirements: parsedRequirements,
+            requiredSkills: parsedRequiredSkills,
             salary: salaryValue,
             location: location.trim(),
             jobType,
@@ -64,6 +89,7 @@ export const postJob = async (req, res) => {
             company: companyId,
             created_by: userId
         });
+
         return res.status(201).json({
             message: "New job created successfully.",
             job,
@@ -76,13 +102,15 @@ export const postJob = async (req, res) => {
             success: false
         });
     }
-}
+};
+
 // student k liye
 export const getAllJobs = async (req, res) => {
     try {
         const keyword = typeof req.query.keyword === "string" ? req.query.keyword.trim().slice(0, 100) : "";
         const location = typeof req.query.location === "string" ? req.query.location.trim().slice(0, 100) : "";
         const jobType = typeof req.query.jobType === "string" ? req.query.jobType : "";
+
         if (jobType && !JOB_TYPES.includes(jobType)) {
             return res.status(400).json({
                 message: "Invalid job type filter.",
@@ -94,36 +122,56 @@ export const getAllJobs = async (req, res) => {
         const maxSalary = queryNumber(req.query.maxSalary);
         const minExperience = queryNumber(req.query.minExperience);
         const maxExperience = queryNumber(req.query.maxExperience);
+
         if ([minSalary, maxSalary, minExperience, maxExperience].includes(null)) {
             return res.status(400).json({ message: "Numeric filters must be valid numbers.", success: false });
         }
-        if ((minSalary !== undefined && minSalary < 0)
+
+        if (
+            (minSalary !== undefined && minSalary < 0)
             || (maxSalary !== undefined && maxSalary < 0)
             || (minExperience !== undefined && minExperience < 0)
             || (maxExperience !== undefined && maxExperience < 0)
             || (minSalary !== undefined && maxSalary !== undefined && minSalary > maxSalary)
-            || (minExperience !== undefined && maxExperience !== undefined && minExperience > maxExperience)) {
+            || (minExperience !== undefined && maxExperience !== undefined && minExperience > maxExperience)
+        ) {
             return res.status(400).json({ message: "Check the selected salary and experience ranges.", success: false });
         }
 
         const clauses = [];
+
         if (keyword) {
             const pattern = new RegExp(escapeRegex(keyword), "i");
             clauses.push({ $or: [{ title: pattern }, { description: pattern }] });
         }
+
         if (location) clauses.push({ location: new RegExp(escapeRegex(location), "i") });
         if (jobType) clauses.push({ jobType });
+
         if (minSalary !== undefined || maxSalary !== undefined) {
-            clauses.push({ salary: { ...(minSalary !== undefined ? { $gte: minSalary } : {}), ...(maxSalary !== undefined ? { $lte: maxSalary } : {}) } });
+            clauses.push({
+                salary: {
+                    ...(minSalary !== undefined ? { $gte: minSalary } : {}),
+                    ...(maxSalary !== undefined ? { $lte: maxSalary } : {})
+                }
+            });
         }
+
         if (minExperience !== undefined || maxExperience !== undefined) {
-            clauses.push({ experienceLevel: { ...(minExperience !== undefined ? { $gte: minExperience } : {}), ...(maxExperience !== undefined ? { $lte: maxExperience } : {}) } });
+            clauses.push({
+                experienceLevel: {
+                    ...(minExperience !== undefined ? { $gte: minExperience } : {}),
+                    ...(maxExperience !== undefined ? { $lte: maxExperience } : {})
+                }
+            });
         }
+
         const query = clauses.length ? { $and: clauses } : {};
         const requestedPage = typeof req.query.page === "string" ? Number(req.query.page) : 1;
         const requestedLimit = Number(req.query.limit);
         const requestedPageNumber = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
         const limit = Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 50) : 12;
+
         const sort = req.query.sort === "oldest"
             ? { createdAt: 1 }
             : req.query.sort === "salary-asc"
@@ -135,26 +183,30 @@ export const getAllJobs = async (req, res) => {
         const total = await Job.countDocuments(query);
         const pages = Math.ceil(total / limit);
         const page = pages ? Math.min(requestedPageNumber, pages) : 1;
+
         const jobs = await Job.find(query)
             .select("-applications -created_by")
             .populate({ path: "company", select: "companyName logo location website description" })
             .sort(sort)
             .skip((page - 1) * limit)
             .limit(limit);
+
         return res.status(200).json({
             jobs,
             pagination: { page, limit, total, pages },
             success: true
-        })
+        });
     } catch (error) {
         console.error("Error fetching jobs:", error);
         return res.status(500).json({ message: "Failed to fetch jobs.", success: false });
     }
-}
+};
+
 // student
 export const getJobById = async (req, res) => {
     try {
         const jobId = req.params.id;
+
         if (!/^[a-f\d]{24}$/i.test(jobId)) {
             return res.status(400).json({
                 message: "Invalid job ID.",
@@ -162,16 +214,20 @@ export const getJobById = async (req, res) => {
             });
         }
 
-        const job = await Job.findById(jobId).select("-applications -created_by").populate({
-            path: "company",
-            select: "companyName logo location website description",
-        });
+        const job = await Job.findById(jobId)
+            .select("-applications -created_by")
+            .populate({
+                path: "company",
+                select: "companyName logo location website description",
+            });
+
         if (!job) {
             return res.status(404).json({
                 message: "Jobs not found.",
                 success: false
-            })
-        };
+            });
+        }
+
         return res.status(200).json({ job, success: true });
     } catch (error) {
         console.error("Error fetching job:", error);
@@ -180,13 +236,15 @@ export const getJobById = async (req, res) => {
             success: false
         });
     }
-}
+};
+
 // admin kitne job create kra hai abhi tk
 export const getAdminJobs = async (req, res) => {
     try {
         const adminId = req.id;
         const companies = await Company.find({ userId: adminId }).select("_id");
         const jobOwnership = [{ created_by: adminId }];
+
         if (companies.length) {
             jobOwnership.push({ company: { $in: companies.map((company) => company._id) } });
         }
@@ -194,12 +252,13 @@ export const getAdminJobs = async (req, res) => {
         const jobs = await Job.find({ $or: jobOwnership })
             .populate({ path: "company", select: "companyName logo" })
             .sort({ createdAt: -1 });
+
         return res.status(200).json({
             jobs,
             success: true
-        })
+        });
     } catch (error) {
         console.error("Error fetching recruiter jobs:", error);
         return res.status(500).json({ message: "Failed to fetch recruiter jobs.", success: false });
     }
-}
+};

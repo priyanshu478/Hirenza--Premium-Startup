@@ -1,6 +1,6 @@
 
 import math
-from core.normalizer import SkillNormalizer
+from core.normalizer import SkillNormalizer, CANONICAL_SKILLS
 
 
 class MongoAIMapper:
@@ -121,7 +121,6 @@ class MongoAIMapper:
                 "min_salary": min_salary,
             },
         }
-
     def map_job_to_ai(self, job: dict) -> dict:
         if not isinstance(job, dict):
             raise ValueError("Job must be a dictionary.")
@@ -134,25 +133,49 @@ class MongoAIMapper:
         if not isinstance(requirements, list):
             raise ValueError("Job requirements must be a list.")
 
-        required_skills = {}
-        unscored_requirements = []
-
         for requirement in requirements:
             if not isinstance(requirement, str):
                 raise ValueError("Each job requirement must be a string.")
 
-            cleaned = requirement.strip()
+        # Prefer the dedicated technical skills field.
+        # Fall back to requirements only for legacy jobs
+        # where requiredSkills was never stored.
+        if "requiredSkills" in job:
+            skills_input = job.get("requiredSkills")
+        elif "required_skills" in job:
+            skills_input = job.get("required_skills")
+        else:
+            skills_input = requirements
+
+        if skills_input is None:
+            skills_input = []
+
+        if not isinstance(skills_input, list):
+            raise ValueError("Job required skills must be a list.")
+
+        required_skills = {}
+
+        for skill in skills_input:
+            if not isinstance(skill, str):
+                raise ValueError("Each required skill must be a string.")
+
+            cleaned = skill.strip()
 
             if not cleaned:
                 continue
 
             normalized = self.normalizer.normalize_skill(cleaned)
 
-            # Only recognized canonical skills are scored.
-            if normalized in self.normalizer.synonym_map.values():
+            # Score only recognized canonical skills.
+            if normalized in CANONICAL_SKILLS:
                 required_skills[normalized] = 1.0
-            else:
-                unscored_requirements.append(cleaned)
+
+        # Descriptive requirements are not treated as technical skills.
+        unscored_requirements = [
+            requirement.strip()
+            for requirement in requirements
+            if requirement.strip()
+        ]
 
         experience = job.get("experienceLevel")
 
@@ -179,6 +202,7 @@ class MongoAIMapper:
                 raise ValueError(
                     "Job salary must be a finite non-negative number."
                 )
+
         location = job.get("location")
 
         if location is not None and not isinstance(location, str):

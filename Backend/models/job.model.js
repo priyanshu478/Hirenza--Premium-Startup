@@ -13,6 +13,10 @@ const jobSchema = new mongoose.Schema({
         type: [String],
         required: true,
     },
+    requiredSkills: {
+        type: [String],
+        default: [],
+    },
     salary: {
         type: Number,
         required: true,

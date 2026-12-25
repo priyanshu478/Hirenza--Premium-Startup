@@ -65,3 +65,27 @@ def test_valid_similarity_threshold(valid_threshold):
     )
 
     assert normalizer.threshold == float(valid_threshold)
+
+
+
+@pytest.mark.parametrize(
+    "raw_skill, expected",
+    [
+        ("MongoDB", "mongodb"),
+        ("Mongo DB", "mongodb"),
+        ("ExpressJS", "express"),
+        ("TypeScript", "typescript"),
+        ("NextJS", "next.js"),
+        ("Tailwind", "tailwind css"),
+        ("C++", "c++"),
+        ("Java", "java"),
+        ("Docker", "docker"),
+        ("Kubernetes", "kubernetes"),
+        ("Figma", "figma"),
+        ("Postgres", "postgresql"),
+        ("AWS", "aws"),
+        ("TensorFlow", "tensorflow"),
+    ],
+)
+def test_normalize_extended_skills(normalizer, raw_skill, expected):
+    assert normalizer.normalize_skill(raw_skill) == expected

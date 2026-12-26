@@ -1,4 +1,3 @@
-
 import math
 from fastapi import FastAPI, HTTPException
 from pydantic import (
@@ -10,8 +9,10 @@ from pydantic import (
 
 from core.scorer import ExplainableMatcher
 from core.mapper import MongoAIMapper
+from core.hybrid_matcher import ExplainableHybridMatcher
 
 matcher = ExplainableMatcher(use_ml_normalizer=False)
+hybrid_matcher = ExplainableHybridMatcher()
 mongo_mapper = MongoAIMapper()
 
 
@@ -262,6 +263,7 @@ def rank_candidates(req: RankRequest):
 
 class MongoEducation(StrictModel):
     degree: str | None = None
+    branch: str | None = None
 
 
 class MongoPreferences(StrictModel):
@@ -270,6 +272,7 @@ class MongoPreferences(StrictModel):
 
 class MongoCandidateProfile(StrictModel):
     skills: list[str] = Field(default_factory=list)
+    bio: str | None = None
     experienceYears: float = 0
     education: MongoEducation = Field(default_factory=MongoEducation)
     location: str | None = None
@@ -287,6 +290,8 @@ class MongoCandidate(StrictModel):
 
 class MongoJob(StrictModel):
     id: str
+    title: str | None = None
+    description: str | None = None
     requirements: list[str] = Field(default_factory=list)
     requiredSkills: list[str] = Field(default_factory=list)
     minEducation: str | None = None
@@ -313,7 +318,7 @@ def rank_mongodb_candidates(req: MongoRankRequest):
             for candidate in req.candidates
         ]
 
-        ranked = matcher.rank_candidates_for_job(
+        ranked = hybrid_matcher.rank_candidates_for_job(
             mapped_candidates,
             mapped_job
         )

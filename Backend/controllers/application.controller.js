@@ -137,7 +137,7 @@ export const getApplicants = async (req,res) => {
             options:{sort:{createdAt:-1}},
             populate:{
                 path: 'applicant',
-                select: "fullname email phoneNumber profile.bio profile.skills profile.experience profile.resume profile.resumeOriginalName profile.profilePhoto",
+                select: "fullname email phoneNumber profile.bio profile.skills profile.experience profile.education.degree profile.education.branch profile.education.graduationYear profile.resume profile.resumeOriginalName profile.profilePhoto",
             }
         });
         if(!job){
@@ -221,7 +221,7 @@ export const rankApplicantsWithAI = async (req, res) => {
             _id: jobId,
             created_by: req.id
         }).select(
-            "requirements requiredSkills experienceLevel salary location jobType"
+            "title description requirements requiredSkills minEducation experienceLevel salary location jobType"
         );
 
         if (!job) {
@@ -236,12 +236,14 @@ export const rankApplicantsWithAI = async (req, res) => {
             status: "pending"
         }).populate({
             path: "applicant",
-            select: "profile.skills profile.experienceYears profile.education.degree profile.location profile.preferences.minSalary"
+            select: "profile.skills profile.bio profile.experienceYears profile.education.degree profile.education.branch profile.location profile.preferences.minSalary"
         });
 
         const safeJob = {
             id: job._id.toString(),
-            requirements: job.requirements,
+            title: job.title || "",
+            description: job.description || "",
+            requirements: job.requirements || [],
             requiredSkills: job.requiredSkills || [],
             minEducation: job.minEducation || null,
             experienceLevel: job.experienceLevel,
@@ -249,7 +251,6 @@ export const rankApplicantsWithAI = async (req, res) => {
             location: job.location,
             jobType: job.jobType
         };
-
         const safeCandidates = applications
             .filter(application => application.applicant)
             .map(application => {
@@ -260,9 +261,11 @@ export const rankApplicantsWithAI = async (req, res) => {
                     id: applicant._id.toString(),
                     profile: {
                         skills: profile.skills || [],
+                        bio: profile.bio || "",
                         experienceYears: profile.experienceYears ?? 0,
                         education: {
-                            degree: profile.education?.degree || null
+                            degree: profile.education?.degree || null,
+                            branch: profile.education?.branch || null
                         },
                         location: profile.location || null,
                         preferences: {
@@ -273,14 +276,14 @@ export const rankApplicantsWithAI = async (req, res) => {
             });
 
         const result = await rankCandidatesInBatches(
-    safeJob,
-    safeCandidates
-);
+            safeJob,
+            safeCandidates
+        );
 
-return res.status(200).json({
-    ...result,
-    success: true
-});
+        return res.status(200).json({
+            ...result,
+            success: true
+        });
     } catch (error) {
         console.error("AI applicant ranking failed:", error.message);
 

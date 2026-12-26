@@ -29,6 +29,16 @@ class MongoAIMapper:
 
         return normalized_id
 
+    @staticmethod
+    def _clean_optional_text(value, field_name):
+        if value is None:
+            return ""
+
+        if not isinstance(value, str):
+            raise ValueError(f"{field_name} must be a string.")
+
+        return value.strip()
+
     def map_candidate_to_ai(self, candidate: dict) -> dict:
         if not isinstance(candidate, dict):
             raise ValueError("Candidate must be a dictionary.")
@@ -99,6 +109,20 @@ class MongoAIMapper:
 
         degree = degree.strip() or None if degree is not None else None
 
+        branch = self._clean_optional_text(
+            education.get("branch"),
+            "Education branch"
+        )
+
+        bio = self._clean_optional_text(
+            profile.get("bio"),
+            "Candidate bio"
+        )
+
+        normalized_skills = sorted(
+            self.normalizer.normalize_list(skills)
+        )
+
         location = profile.get("location")
 
         if location is not None and not isinstance(location, str):
@@ -110,9 +134,24 @@ class MongoAIMapper:
         # Do not assume this is an explicitly selected preference.
         job_type = None
 
+        candidate_semantic_parts = [
+            f"Profile: {bio}" if bio else "",
+            f"Skills: {', '.join(normalized_skills)}"
+            if normalized_skills else "",
+            f"Education: {degree}" if degree else "",
+            f"Location: {location}" if location else "",
+            f"Branch: {branch}" if branch else "",
+            f"Experience: {experience_years} years"
+            if experience_years is not None else "",
+        ]
+
+        semantic_text = " ".join(
+            part for part in candidate_semantic_parts if part
+        )
+
         return {
             "id": self._get_id(candidate),
-            "skills": sorted(self.normalizer.normalize_list(skills)),
+            "skills": normalized_skills,
             "experience_years": experience_years,
             "education": degree,
             "location": location,
@@ -120,7 +159,9 @@ class MongoAIMapper:
                 "job_type": job_type,
                 "min_salary": min_salary,
             },
+            "semantic_text": semantic_text,
         }
+
     def map_job_to_ai(self, job: dict) -> dict:
         if not isinstance(job, dict):
             raise ValueError("Job must be a dictionary.")
@@ -154,6 +195,7 @@ class MongoAIMapper:
             raise ValueError("Job required skills must be a list.")
 
         required_skills = {}
+        semantic_skills = []
 
         for skill in skills_input:
             if not isinstance(skill, str):
@@ -163,6 +205,8 @@ class MongoAIMapper:
 
             if not cleaned:
                 continue
+
+            semantic_skills.append(cleaned)
 
             normalized = self.normalizer.normalize_skill(cleaned)
 
@@ -176,6 +220,33 @@ class MongoAIMapper:
             for requirement in requirements
             if requirement.strip()
         ]
+
+        title = self._clean_optional_text(
+            job.get("title"),
+            "Job title"
+        )
+
+        description = self._clean_optional_text(
+            job.get("description"),
+            "Job description"
+        )
+
+        semantic_job_parts = [
+            f"Job Title: {title}" if title else "",
+            f"Description: {description}" if description else "",
+            (
+                f"Requirements: {' '.join(unscored_requirements)}"
+                if unscored_requirements else ""
+            ),
+            (
+                f"Required Skills: {', '.join(semantic_skills)}"
+                if semantic_skills else ""
+            ),
+        ]
+
+        semantic_text = " ".join(
+            part for part in semantic_job_parts if part
+        )
 
         min_education = job.get("minEducation")
 
@@ -193,7 +264,10 @@ class MongoAIMapper:
                 "phd",
             }
 
-            if min_education is not None and min_education not in valid_education_levels:
+            if (
+                min_education is not None
+                and min_education not in valid_education_levels
+            ):
                 raise ValueError("Invalid minimum education level.")
 
         experience = job.get("experienceLevel")
@@ -219,7 +293,7 @@ class MongoAIMapper:
                 or salary < 0
             ):
                 raise ValueError(
-                    "Job salary must be a finite non-negative number."
+                    "Job salary must be finite and non-negative."
                 )
 
         location = job.get("location")
@@ -254,4 +328,5 @@ class MongoAIMapper:
                 "salary": salary,
             },
             "unscored_requirements": unscored_requirements,
+            "semantic_text": semantic_text,
         }

@@ -6,3 +6,6 @@ numpy==2.5.5
 scikit-learn==1.10.0
 pytest==9.2.0
 python-dotenv==1.2.4
+
+matplotlib
+sentence-transformers==6.3.0

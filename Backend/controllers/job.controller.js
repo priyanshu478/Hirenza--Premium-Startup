@@ -277,3 +277,226 @@ export const getAdminJobs = async (req, res) => {
         return res.status(500).json({ message: "Failed to fetch recruiter jobs.", success: false });
     }
 };
+
+
+// Recruiter updates minimum education for an existing job
+export const updateJobEducation = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { minEducation } = req.body;
+
+        const allowedEducation = [
+            "high school",
+            "diploma",
+            "bachelors",
+            "masters",
+            "phd"
+        ];
+
+        if (!/^[a-f\d]{24}$/i.test(id)) {
+            return res.status(400).json({
+                message: "Invalid job ID.",
+                success: false
+            });
+        }
+
+        if (!allowedEducation.includes(minEducation)) {
+            return res.status(400).json({
+                message: "Invalid minimum education value.",
+                success: false
+            });
+        }
+
+        const companies = await Company.find({ userId: req.id }).select("_id");
+        const jobOwnership = [{ created_by: req.id }];
+
+        if (companies.length) {
+            jobOwnership.push({
+                company: { $in: companies.map((company) => company._id) }
+            });
+        }
+
+        const job = await Job.findOneAndUpdate(
+            {
+                _id: id,
+                $or: jobOwnership
+            },
+            { $set: { minEducation } },
+            { new: true, runValidators: true }
+        );
+
+        if (!job) {
+            return res.status(404).json({
+                message: "Job not found or you are not authorized to update it.",
+                success: false
+            });
+        }
+
+        return res.status(200).json({
+            message: "Minimum education updated successfully.",
+            job,
+            success: true
+        });
+    } catch (error) {
+        console.error("Error updating job education:", error);
+        return res.status(500).json({
+            message: "Failed to update minimum education.",
+            success: false
+        });
+    }
+};
+
+
+
+export const updateJob = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        if (!/^[a-f\d]{24}$/i.test(id)) {
+            return res.status(400).json({
+                message: "Invalid job ID.",
+                success: false
+            });
+        }
+
+        const allowedFields = [
+            "title",
+            "description",
+            "requirements",
+            "requiredSkills",
+            "minEducation",
+            "experienceLevel",
+            "salary",
+            "location",
+            "jobType",
+            "position"
+        ];
+
+        const updates = {};
+
+        for (const field of allowedFields) {
+            if (req.body[field] !== undefined) {
+                updates[field] = req.body[field];
+            }
+        }
+
+        const normalizeList = (value) => {
+            if (typeof value === "string") {
+                return value
+                    .split(/\n|,/)
+                    .map(item => item.trim())
+                    .filter(Boolean);
+            }
+
+            if (Array.isArray(value) &&
+                value.every(item => typeof item === "string")) {
+                return value.map(item => item.trim()).filter(Boolean);
+            }
+
+            return null;
+        };
+
+        for (const field of ["requirements", "requiredSkills"]) {
+            if (updates[field] !== undefined) {
+                const normalized = normalizeList(updates[field]);
+
+                if (!normalized) {
+                    return res.status(400).json({
+                        message: `Invalid ${field}.`,
+                        success: false
+                    });
+                }
+
+                updates[field] = normalized;
+            }
+        }
+
+        const allowedEducation = [
+            "high school",
+            "diploma",
+            "bachelors",
+            "masters",
+            "phd"
+        ];
+
+        if (updates.minEducation !== undefined &&
+            updates.minEducation !== null &&
+            updates.minEducation !== "" &&
+            !allowedEducation.includes(updates.minEducation)) {
+            return res.status(400).json({
+                message: "Invalid minimum education.",
+                success: false
+            });
+        }
+
+        if (updates.minEducation === "") {
+            updates.minEducation = null;
+        }
+
+        for (const field of ["salary", "experienceLevel", "position"]) {
+            if (updates[field] !== undefined) {
+                const value = Number(updates[field]);
+
+                if (!Number.isFinite(value) || value < 0) {
+                    return res.status(400).json({
+                        message: `Invalid ${field}.`,
+                        success: false
+                    });
+                }
+
+                updates[field] = value;
+            }
+        }
+
+        if (!Object.keys(updates).length) {
+            return res.status(400).json({
+                message: "No valid fields provided.",
+                success: false
+            });
+        }
+
+        const companies = await Company.find({
+            userId: req.id
+        }).select("_id");
+
+        const jobOwnership = [{ created_by: req.id }];
+
+        if (companies.length) {
+            jobOwnership.push({
+                company: {
+                    $in: companies.map(company => company._id)
+                }
+            });
+        }
+
+        const job = await Job.findOneAndUpdate(
+            {
+                _id: id,
+                $or: jobOwnership
+            },
+            { $set: updates },
+            { new: true, runValidators: true }
+        );
+
+        if (!job) {
+            return res.status(404).json({
+                message: "Job not found or unauthorized.",
+                success: false
+            });
+        }
+
+        return res.status(200).json({
+            message: "Job updated successfully.",
+            job,
+            success: true
+        });
+
+    } catch (error) {
+        console.error("Error updating job:", error);
+
+        return res.status(500).json({
+            message: "Failed to update job.",
+            success: false
+        });
+    }
+};

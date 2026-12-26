@@ -260,16 +260,15 @@ def test_invalid_minimum_experience(matcher, invalid_experience):
 
 
 # Missing education tests
+# Missing candidate education tests
 @pytest.mark.parametrize(
     "candidate_edu, required_edu",
     [
         ("", "bachelors"),
         (None, "bachelors"),
-        ("B.Tech", ""),
-        ("B.Tech", None)
     ]
 )
-def test_missing_education_is_excluded(
+def test_missing_candidate_education_is_excluded(
     matcher,
     candidate_edu,
     required_edu
@@ -279,6 +278,20 @@ def test_missing_education_is_excluded(
         required_edu
     ) is None
 
+
+# No minimum education requirement tests
+@pytest.mark.parametrize(
+    "required_edu",
+    ["", None]
+)
+def test_no_education_requirement_gets_full_score(
+    matcher,
+    required_edu
+):
+    assert matcher.compute_edu_score(
+        "B.Tech",
+        required_edu
+    ) == 100.0
 
 # Invalid education tests
 @pytest.mark.parametrize(

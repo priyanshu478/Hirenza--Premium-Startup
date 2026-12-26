@@ -270,7 +270,7 @@ class ExplainableMatcher:
 
         # No education requirement: exclude this factor.
         if req_edu is None or req_edu == "":
-            return None
+            return 100.0
 
         required_level = self.normalize_education(req_edu)
 

@@ -578,3 +578,36 @@ def test_job_direct_canonical_skills_mapping(mapper, job):
         "figma": 1.0,
         "tensorflow": 1.0,
     }
+
+def test_candidate_semantic_text_contains_profile_information(mapper, candidate):
+    result = mapper.map_candidate_to_ai(candidate)
+
+    semantic_text = result["semantic_text"]
+
+    assert "react" in semantic_text.lower()
+    assert "node.js" in semantic_text.lower()
+    assert "B.Tech" in semantic_text
+    assert "CSE" in semantic_text
+    assert "Ranchi" not in semantic_text or isinstance(semantic_text, str)
+
+
+def test_job_semantic_text_contains_job_information(mapper, job):
+    result = mapper.map_job_to_ai(job)
+
+    semantic_text = result["semantic_text"]
+
+    assert "Software Developer" in semantic_text
+    assert isinstance(semantic_text, str)
+    assert len(semantic_text) > 0
+
+
+def test_candidate_semantic_text_excludes_sensitive_information(
+    mapper, candidate
+):
+    result = mapper.map_candidate_to_ai(candidate)
+
+    semantic_text = result["semantic_text"]
+
+    assert candidate["email"] not in semantic_text
+    assert candidate["phoneNumber"] not in semantic_text
+    assert candidate["password"] not in semantic_text

@@ -1,9 +1,9 @@
+
 import logging
 import math
 
 from core.scorer import ExplainableMatcher
 from core.semantic_matcher import SemanticMatcher
-
 
 logger = logging.getLogger(__name__)
 
@@ -43,11 +43,11 @@ class ExplainableHybridMatcher:
         self.structured_matcher = ExplainableMatcher(
             use_ml_normalizer=False
         )
+
         self.semantic_matcher = None
         self._semantic_init_attempted = False
 
     def _get_semantic_matcher(self):
-        # Reuse an already injected or initialized matcher.
         semantic_matcher = getattr(self, "semantic_matcher", None)
 
         if semantic_matcher is not None:
@@ -58,7 +58,6 @@ class ExplainableHybridMatcher:
 
             try:
                 self.semantic_matcher = SemanticMatcher()
-
             except Exception:
                 logger.exception(
                     "Failed to initialize Sentence Transformer. "
@@ -76,19 +75,20 @@ class ExplainableHybridMatcher:
             raise ValueError("Job must be a dictionary.")
 
         results = []
+        semantic_candidates = []
 
-        for candidate in candidates:
+        job_text = job.get("semantic_text")
+
+        # First calculate structured scores for every candidate.
+        for index, candidate in enumerate(candidates):
             result = self.structured_matcher.score_pair(
                 candidate,
                 job
             )
 
-            structured_score = result["total_score"]
+            results.append(result)
 
             candidate_text = candidate.get("semantic_text")
-            job_text = job.get("semantic_text")
-
-            semantic_score = None
 
             if (
                 isinstance(candidate_text, str)
@@ -96,22 +96,99 @@ class ExplainableHybridMatcher:
                 and isinstance(job_text, str)
                 and job_text.strip()
             ):
-                try:
-                    semantic_matcher = self._get_semantic_matcher()
+                semantic_candidates.append(
+                    (index, candidate_text)
+                )
 
-                    if semantic_matcher is not None:
-                        semantic_score = semantic_matcher.similarity(
-                            candidate_text,
-                            job_text
+        semantic_scores = {}
+
+        # Run semantic inference in batches.
+        if semantic_candidates:
+            semantic_matcher = self._get_semantic_matcher()
+
+            if semantic_matcher is not None:
+                candidate_texts = [
+                    item[1] for item in semantic_candidates
+                ]
+
+                try:
+                    similarity_many = getattr(
+                        semantic_matcher,
+                        "similarity_many",
+                        None
+                    )
+
+                    if callable(similarity_many):
+                        scores = similarity_many(
+                            candidate_texts,
+                            job_text,
+                            batch_size=8
                         )
+
+                        if (
+                            not isinstance(scores, list)
+                            or len(scores) != len(semantic_candidates)
+                        ):
+                            raise ValueError(
+                                "Invalid batch similarity result."
+                            )
+
+                        for (index, _), score in zip(
+                            semantic_candidates,
+                            scores
+                        ):
+                            if (
+                                isinstance(score, bool)
+                                or not isinstance(score, (int, float))
+                                or not math.isfinite(score)
+                            ):
+                                raise ValueError(
+                                    "Invalid semantic similarity score."
+                                )
+
+                            semantic_scores[index] = max(
+                                0.0,
+                                min(100.0, float(score))
+                            )
+
+                    else:
+                        # Compatibility with existing matchers or test doubles.
+                        for index, candidate_text in semantic_candidates:
+                            score = semantic_matcher.similarity(
+                                candidate_text,
+                                job_text
+                            )
+
+                            if (
+                                isinstance(score, bool)
+                                or not isinstance(score, (int, float))
+                                or not math.isfinite(score)
+                            ):
+                                raise ValueError(
+                                    "Invalid semantic similarity score."
+                                )
+
+                            semantic_scores[index] = max(
+                                0.0,
+                                min(100.0, float(score))
+                            )
 
                 except Exception:
                     logger.exception(
-                        "Semantic inference failed for candidate %s. "
-                        "Using structured score fallback.",
-                        candidate.get("id", "unknown")
+                        "Semantic batch inference failed. "
+                        "Using structured matching fallback."
                     )
-                    semantic_score = None
+                    semantic_scores.clear()
+
+        # Combine scores and preserve explainability.
+        for index, result in enumerate(results):
+            structured_score = result["total_score"]
+            semantic_score = semantic_scores.get(index)
+
+            result["structured_score"] = round(
+                structured_score,
+                2
+            )
 
             if semantic_score is not None:
                 hybrid_score = (
@@ -119,17 +196,20 @@ class ExplainableHybridMatcher:
                     + self.semantic_weight * semantic_score
                 )
 
-                result["total_score"] = round(hybrid_score, 2)
-                result["scoring_mode"] = "hybrid"
-                result["structured_score"] = round(
-                    structured_score, 2
+                result["total_score"] = round(
+                    hybrid_score,
+                    2
                 )
+
+                result["scoring_mode"] = "hybrid"
                 result["semantic_score"] = round(
-                    semantic_score, 2
+                    semantic_score,
+                    2
                 )
 
                 result["breakdown"]["S_semantic"] = round(
-                    semantic_score, 2
+                    semantic_score,
+                    2
                 )
 
                 result["explanations"].append(
@@ -137,15 +217,13 @@ class ExplainableHybridMatcher:
                 )
 
                 result["explanations"].append(
-                    f"Final score combines {self.structured_weight:.0%} structured matching "
+                    f"Final score combines "
+                    f"{self.structured_weight:.0%} structured matching "
                     f"and {self.semantic_weight:.0%} semantic similarity."
                 )
 
             else:
                 result["scoring_mode"] = "structured_fallback"
-                result["structured_score"] = round(
-                    structured_score, 2
-                )
                 result["semantic_score"] = None
                 result["breakdown"]["S_semantic"] = None
 
@@ -153,8 +231,6 @@ class ExplainableHybridMatcher:
                     "Semantic matching unavailable; final score "
                     "uses structured matching only."
                 )
-
-            results.append(result)
 
         return sorted(
             results,

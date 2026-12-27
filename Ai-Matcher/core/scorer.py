@@ -1,93 +1,79 @@
 import math
+from collections.abc import Mapping
+
 from core.normalizer import SkillNormalizer
 
 
-# Education hierarchy
 EDU_LEVELS = {
     "high school": 1,
     "diploma": 2,
     "bachelors": 3,
     "masters": 4,
-    "phd": 5
+    "phd": 5,
 }
 
-
-# Education aliases mapped to canonical levels
 EDU_ALIASES = {
     "10th": "high school",
     "12th": "high school",
     "intermediate": "high school",
+    "higher secondary": "high school",
     "high school": "high school",
-
     "diploma": "diploma",
-    "polytechnic": "diploma",
-
+    "bachelor": "bachelors",
+    "bachelors": "bachelors",
     "b.tech": "bachelors",
     "btech": "bachelors",
     "b.e.": "bachelors",
     "be": "bachelors",
-    "bachelor": "bachelors",
-    "bachelors": "bachelors",
-    "b.sc": "bachelors",
-    "bsc": "bachelors",
     "bca": "bachelors",
-    "b.a.": "bachelors",
-    "ba": "bachelors",
-    "bba": "bachelors",
-
+    "bsc": "bachelors",
+    "b.sc": "bachelors",
+    "master": "masters",
+    "masters": "masters",
     "m.tech": "masters",
     "mtech": "masters",
     "m.e.": "masters",
-    "me": "masters",
-    "m.sc": "masters",
-    "msc": "masters",
     "mba": "masters",
-    "master": "masters",
-    "masters": "masters",
-
+    "mca": "masters",
+    "msc": "masters",
+    "m.sc": "masters",
     "phd": "phd",
-    "ph.d": "phd",
-    "doctorate": "phd"
+    "doctorate": "phd",
 }
-
 
 DEFAULT_WEIGHTS = {
     "skill": 0.50,
     "exp": 0.20,
     "edu": 0.15,
     "loc": 0.10,
-    "pref": 0.05
+    "pref": 0.05,
 }
 
 
 class ExplainableMatcher:
 
-    def __init__(self, weights=None, use_ml_normalizer=False):
+    def __init__(
+        self,
+        weights=None,
+        use_ml_normalizer=False
+    ):
         self.normalizer = SkillNormalizer(
             use_ml_fallback=use_ml_normalizer
         )
 
-        self.weights = self._validate_weights(weights)
+        self.weights = dict(
+            weights if weights is not None else DEFAULT_WEIGHTS
+        )
 
-    # --------------------------------------------------
-    # WEIGHT VALIDATION
-    # --------------------------------------------------
+        required_keys = set(DEFAULT_WEIGHTS)
 
-    def _validate_weights(self, weights):
-        if weights is None:
-            return DEFAULT_WEIGHTS.copy()
-
-        if not isinstance(weights, dict):
-            raise ValueError("Weights must be a dictionary.")
-
-        if set(weights.keys()) != set(DEFAULT_WEIGHTS.keys()):
+        if set(self.weights) != required_keys:
             raise ValueError(
-                f"Weights must contain exactly: {list(DEFAULT_WEIGHTS.keys())}"
+                "Weights must contain exactly: "
+                "skill, exp, edu, loc, pref."
             )
 
-        validated = {}
-
-        for key, value in weights.items():
+        for key, value in self.weights.items():
             if (
                 isinstance(value, bool)
                 or not isinstance(value, (int, float))
@@ -95,181 +81,217 @@ class ExplainableMatcher:
                 or value < 0
             ):
                 raise ValueError(
-                    f"Weight '{key}' must be a non-negative number."
+                    f"Invalid weight for {key}."
                 )
 
-            validated[key] = float(value)
+        total = sum(self.weights.values())
 
-        total = sum(validated.values())
+        if not math.isfinite(total) or total <= 0:
+            raise ValueError("Total weights must be positive and finite.")
 
-        if total <= 0:
-            raise ValueError("Total weight must be greater than zero.")
-
-        # Normalize weights so their sum is always 1.
-        return {
+        self.weights = {
             key: value / total
-            for key, value in validated.items()
+            for key, value in self.weights.items()
         }
 
     # --------------------------------------------------
-    # EDUCATION NORMALIZATION
+    # General validation
     # --------------------------------------------------
 
     @staticmethod
-    def normalize_education(education):
-        if not isinstance(education, str):
-            return None
+    def _validate_id(value, field_name):
 
-        cleaned = education.strip().lower()
+        if (
+            not isinstance(value, str)
+            or not value.strip()
+        ):
+            raise ValueError(
+                f"{field_name} must be a non-empty string."
+            )
 
-        return EDU_ALIASES.get(cleaned)
+        return value.strip()
+
+    @staticmethod
+    def _validate_number(value, field_name):
+
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or value < 0
+        ):
+            raise ValueError(
+                f"{field_name} must be a finite, non-negative number."
+            )
+
+        return float(value)
 
     # --------------------------------------------------
-    # SKILL MATCHING
+    # Skill normalization
     # --------------------------------------------------
 
+    def _normalize_skill(self, skill):
+
+        if not isinstance(skill, str) or not skill.strip():
+            raise ValueError("Skills must be non-empty strings.")
+
+        normalized = self.normalizer.normalize_skill(skill)
+
+        if not isinstance(normalized, str) or not normalized.strip():
+            raise ValueError(f"Invalid skill: {skill}")
+
+        return normalized.strip().lower()
+
+    # --------------------------------------------------
+    # Skill scoring
+    # --------------------------------------------------
 
     def compute_skill_score(
         self,
-        cand_skills: set[str],
-        req_skills: dict[str, float]
+        candidate_skills,
+        required_skills
     ):
-        if not isinstance(req_skills, dict):
-            raise ValueError("Required skills must be a dictionary.")
 
-        normalized_requirements = {}
-
-        # Validate and merge weights for duplicate normalized skills.
-        for raw_skill, weight in req_skills.items():
-
-            if (
-                isinstance(weight, bool)
-                or not isinstance(weight, (int, float))
-                or not math.isfinite(weight)
-                or weight < 0
-            ):
-                raise ValueError(
-                    f"Invalid importance weight for skill: {raw_skill}"
-                )
-
-            skill = self.normalizer.normalize_skill(raw_skill)
-
-            if not skill:
-                continue
-
-            normalized_requirements[skill] = (
-                normalized_requirements.get(skill, 0.0)
-                + float(weight)
+        if not isinstance(candidate_skills, (list, tuple, set)):
+            raise ValueError(
+                "Candidate skills must be a list, tuple or set."
             )
 
-            # Duplicate weights can also overflow.
-            if not math.isfinite(normalized_requirements[skill]):
-                raise ValueError(
-                    f"Combined importance weight is invalid for skill: {skill}"
-                )
+        if not isinstance(required_skills, Mapping):
+            raise ValueError(
+                "Required skills must be a dictionary."
+            )
 
-        # No valid required skills: exclude skill scoring.
-        if not normalized_requirements:
+        normalized_candidates = {
+            self._normalize_skill(skill)
+            for skill in candidate_skills
+        }
+
+        if not required_skills:
             return None, [], []
 
-        total_weight = sum(normalized_requirements.values())
+        normalized_required = {}
+
+        for skill, weight in required_skills.items():
+
+            normalized_skill = self._normalize_skill(skill)
+
+            weight = self._validate_number(
+                weight,
+                "Skill importance weight"
+            )
+
+            combined_weight = (
+                normalized_required.get(normalized_skill, 0.0)
+                + weight
+            )
+
+            if not math.isfinite(combined_weight):
+                raise ValueError(
+                    "Combined skill importance weight overflow."
+                )
+
+            normalized_required[normalized_skill] = combined_weight
+
+        total_weight = sum(normalized_required.values())
 
         if not math.isfinite(total_weight):
-            raise ValueError("Total skill importance weight must be finite.")
+            raise ValueError(
+                "Total skill importance weight overflow."
+            )
 
-        if total_weight == 0:
-            return 0.0, [], []
+        if total_weight <= 0:
+            raise ValueError(
+                "Total skill importance weight must be positive."
+            )
 
-        normalized_candidate_skills = self.normalizer.normalize_list(
-            list(cand_skills)
+        matched = sorted(
+            skill
+            for skill in normalized_required
+            if skill in normalized_candidates
         )
 
-        matched = [
+        missing = sorted(
             skill
-            for skill in normalized_requirements
-            if skill in normalized_candidate_skills
-        ]
-
-        missing = [
-            skill
-            for skill in normalized_requirements
-            if skill not in normalized_candidate_skills
-        ]
+            for skill in normalized_required
+            if skill not in normalized_candidates
+        )
 
         matched_weight = sum(
-            normalized_requirements[skill]
+            normalized_required[skill]
             for skill in matched
         )
 
-        score = 100.0 * matched_weight / total_weight
+        score = round(
+            100.0 * matched_weight / total_weight,
+            2
+        )
 
-        return round(score, 2), matched, missing
-
+        return score, matched, missing
 
     # --------------------------------------------------
-    # EXPERIENCE MATCHING
+    # Experience scoring
     # --------------------------------------------------
 
+    @classmethod
+    def compute_exp_score(cls, cand_exp, min_exp):
 
-    def compute_exp_score(
-        self,
-        cand_exp: float,
-        min_exp: float
-    ) -> float | None:
-
-        # Missing experience data: exclude this factor.
         if cand_exp is None or min_exp is None:
             return None
 
-        def validate_experience(value, field_name):
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not math.isfinite(value)
-                or value < 0
-            ):
-                raise ValueError(
-                    f"{field_name} must be a finite, non-negative number."
-                )
-
-            return float(value)
-
-        cand_exp = validate_experience(
-            cand_exp, "Candidate experience"
+        cand_exp = cls._validate_number(
+            cand_exp,
+            "Candidate experience"
         )
 
-        min_exp = validate_experience(
-            min_exp, "Minimum required experience"
+        min_exp = cls._validate_number(
+            min_exp,
+            "Minimum required experience"
         )
 
-        # No experience required.
         if min_exp == 0:
             return 100.0
 
-        # Candidate meets or exceeds the requirement.
         if cand_exp >= min_exp:
             return 100.0
 
-        # Proportional experience score.
         return round(
             100.0 * cand_exp / min_exp,
             2
         )
 
-
     # --------------------------------------------------
-    # EDUCATION MATCHING
+    # Education scoring
     # --------------------------------------------------
 
+    @staticmethod
+    def normalize_education(education):
 
-    def compute_edu_score(
-        self,
-        cand_edu: str,
-        req_edu: str
-    ) -> float | None:
+        if education is None:
+            return None
 
-        # No education requirement: exclude this factor.
-        if req_edu is None or req_edu == "":
+        if not isinstance(education, str):
+            raise ValueError("Education must be a string.")
+
+        education = education.strip().lower()
+
+        if not education:
+            return None
+
+        if education in EDU_ALIASES:
+            return EDU_ALIASES[education]
+
+        for alias, level in EDU_ALIASES.items():
+            if alias in education:
+                return level
+
+        return None
+
+    def compute_edu_score(self, cand_edu, req_edu):
+
+        if req_edu is None or (
+            isinstance(req_edu, str) and not req_edu.strip()
+        ):
             return 100.0
 
         required_level = self.normalize_education(req_edu)
@@ -277,8 +299,9 @@ class ExplainableMatcher:
         if required_level is None:
             raise ValueError("Invalid required education level.")
 
-        # Missing candidate education: exclude this factor.
-        if cand_edu is None or cand_edu == "":
+        if cand_edu is None or (
+            isinstance(cand_edu, str) and not cand_edu.strip()
+        ):
             return None
 
         candidate_level = self.normalize_education(cand_edu)
@@ -297,28 +320,33 @@ class ExplainableMatcher:
             2
         )
 
-
     # --------------------------------------------------
-    # LOCATION MATCHING
+    # Location scoring
     # --------------------------------------------------
 
+    @staticmethod
     def compute_loc_score(
-        self,
-        cand_loc: str,
-        job_loc: str,
-        remote_ok: bool
-    ) -> float | None:
+        cand_loc,
+        job_loc,
+        remote_ok
+    ):
 
-        # Remote jobs do not require location matching.
+        if not isinstance(remote_ok, bool):
+            raise ValueError(
+                "remote_ok must be a boolean."
+            )
+
         if remote_ok:
             return 100.0
 
-        # Missing location data: exclude this factor.
         if cand_loc is None or job_loc is None:
             return None
 
-        candidate_location = str(cand_loc).strip().lower()
-        job_location = str(job_loc).strip().lower()
+        if not isinstance(cand_loc, str) or not isinstance(job_loc, str):
+            raise ValueError("Locations must be strings.")
+
+        candidate_location = cand_loc.strip().lower()
+        job_location = job_loc.strip().lower()
 
         if not candidate_location or not job_location:
             return None
@@ -328,297 +356,300 @@ class ExplainableMatcher:
             if candidate_location == job_location
             else 0.0
         )
+
     # --------------------------------------------------
-    # PREFERENCE MATCHING
+    # Job preference scoring
     # --------------------------------------------------
 
     def compute_pref_score(
         self,
-        cand_prefs: dict,
-        job_meta: dict
-    ) -> float | None:
+        candidate_preferences,
+        job_preferences
+    ):
 
-        if cand_prefs is None:
-            cand_prefs = {}
+        if not isinstance(candidate_preferences, Mapping):
+            raise ValueError(
+                "Candidate preferences must be a dictionary."
+            )
 
-        if job_meta is None:
-            job_meta = {}
-
-        if not isinstance(cand_prefs, dict) or not isinstance(job_meta, dict):
-            raise ValueError("Preferences and job metadata must be dictionaries.")
+        if not isinstance(job_preferences, Mapping):
+            raise ValueError(
+                "Job preferences must be a dictionary."
+            )
 
         scores = []
 
-        # Job type compatibility
-        candidate_job_type = cand_prefs.get("job_type")
-        job_type = job_meta.get("job_type")
+        candidate_type = candidate_preferences.get("job_type")
+        job_type = job_preferences.get("job_type")
 
-        if candidate_job_type is not None and candidate_job_type != "":
-            if not isinstance(candidate_job_type, str):
-                raise ValueError("Candidate job type must be a string.")
+        if candidate_type is not None:
 
-        if job_type is not None and job_type != "":
-            if not isinstance(job_type, str):
-                raise ValueError("Job type must be a string.")
+            if (
+                not isinstance(candidate_type, str)
+                or not candidate_type.strip()
+            ):
+                raise ValueError("Invalid candidate job type.")
 
-        candidate_job_type = (
-            candidate_job_type.strip().lower()
-            if candidate_job_type else ""
-        )
+        if job_type is not None:
 
-        job_type = (
-            job_type.strip().lower()
-            if job_type else ""
-        )
+            if (
+                not isinstance(job_type, str)
+                or not job_type.strip()
+            ):
+                raise ValueError("Invalid job type.")
 
-        if candidate_job_type and job_type:
+        if candidate_type is not None and job_type is not None:
+
             scores.append(
-                100.0 if candidate_job_type == job_type else 0.0
+                100.0
+                if candidate_type.strip().lower()
+                == job_type.strip().lower()
+                else 0.0
             )
 
-        # Salary compatibility
-        minimum_salary = cand_prefs.get("min_salary")
-        offered_salary = job_meta.get("salary")
+        min_salary = candidate_preferences.get("min_salary")
+        offered_salary = job_preferences.get("salary")
 
-        if minimum_salary not in (None, ""):
-            if (
-                isinstance(minimum_salary, bool)
-                or not isinstance(minimum_salary, (int, float))
-                or not math.isfinite(minimum_salary)
-                or minimum_salary < 0
-            ):
-                raise ValueError("Minimum salary must be a finite, non-negative number.")
+        if min_salary is not None:
+            min_salary = self._validate_number(
+                min_salary,
+                "Minimum salary"
+            )
 
-        if offered_salary not in (None, ""):
-            if (
-                isinstance(offered_salary, bool)
-                or not isinstance(offered_salary, (int, float))
-                or not math.isfinite(offered_salary)
-                or offered_salary < 0
-            ):
-                raise ValueError("Offered salary must be a finite, non-negative number.")
+        if offered_salary is not None:
+            offered_salary = self._validate_number(
+                offered_salary,
+                "Offered salary"
+            )
 
-        # Zero means no minimum salary preference.
-        if minimum_salary is not None and minimum_salary != "" and minimum_salary > 0:
-            if offered_salary is not None and offered_salary != "":
-                scores.append(
-                    100.0 if offered_salary >= minimum_salary else 0.0
-                )
+        # A zero minimum salary is treated as unspecified.
+        if (
+            min_salary is not None
+            and min_salary > 0
+            and offered_salary is not None
+        ):
+            scores.append(
+                100.0
+                if offered_salary >= min_salary
+                else 0.0
+            )
 
-        # No available preference information.
         if not scores:
             return None
 
-        return round(sum(scores) / len(scores), 2)
-
-    # --------------------------------------------------
-    # COMPLETE CANDIDATE SCORING
-    # --------------------------------------------------
-
-    def score_pair(
-        self,
-        candidate: dict,
-        job: dict
-    ) -> dict:
-
-        if not isinstance(candidate, dict) or not isinstance(job, dict):
-            raise ValueError("Candidate and job must be dictionaries.")
-
-        candidate_id = candidate.get("id")
-        job_id = job.get("id")
-
-        if (
-            not isinstance(candidate_id, str)
-            or not candidate_id.strip()
-            or not isinstance(job_id, str)
-            or not job_id.strip()
-        ):
-            raise ValueError("Candidate ID and Job ID must be non-empty strings.")
-
-        #   Hum allow karenge:
-        # - List of skills → valid
-        # - Missing skills (None) → empty list
-        # - Empty list → valid
-        # - String/dictionary/integer → ValueError
-
-        raw_candidate_skills = candidate.get("skills")
-
-        if raw_candidate_skills is None:
-            raw_candidate_skills = []
-
-        if not isinstance(raw_candidate_skills, list):
-            raise ValueError("Candidate skills must be a list.")
-
-        cand_skills = self.normalizer.normalize_list(
-            raw_candidate_skills
+        return round(
+            sum(scores) / len(scores),
+            2
         )
 
-        # required_skills = job.get("required_skills") or {}
-        required_skills = job.get("required_skills")
+    # --------------------------------------------------
+    # Complete candidate-job scoring
+    # --------------------------------------------------
 
-        if required_skills is None:
-            required_skills = {}
+    def score_pair(self, candidate, job):
 
-        if not isinstance(required_skills, dict):
-            raise ValueError("Required skills must be a dictionary.")
+        if not isinstance(candidate, Mapping):
+            raise ValueError("Candidate must be a dictionary.")
 
-        s_skill, matched, missing = self.compute_skill_score(
-            cand_skills,
-            required_skills
+        if not isinstance(job, Mapping):
+            raise ValueError("Job must be a dictionary.")
+
+        candidate_id = self._validate_id(
+            candidate.get("id"),
+            "Candidate ID"
         )
 
-        candidate_exp = candidate.get("experience_years")
-        required_exp = job.get("min_experience")
+        job_id = self._validate_id(
+            job.get("id"),
+            "Job ID"
+        )
 
-        s_exp = self.compute_exp_score(
+        candidate_skills = candidate.get("skills", [])
+
+        required_skills = job.get("required_skills", {})
+
+        skill_score, matched_skills, missing_skills = (
+            self.compute_skill_score(
+                candidate_skills,
+                required_skills
+            )
+        )
+
+        candidate_exp = candidate.get(
+            "experience_years",
+            candidate.get("experience")
+        )
+
+        experience_score = self.compute_exp_score(
             candidate_exp,
-            required_exp
+            job.get("min_experience")
         )
 
-        candidate_edu = candidate.get("education")
-        required_edu = job.get("min_education")
-
-        s_edu = self.compute_edu_score(
-            candidate_edu,
-            required_edu
+        education_score = self.compute_edu_score(
+            candidate.get("education"),
+            job.get("min_education")
         )
-
-        # s_loc = self.compute_loc_score(
-        #     candidate.get("location") or "",
-        #     job.get("location") or "",
-        #     job.get("remote_ok", False)
-        # )
 
         remote_ok = job.get("remote_ok", False)
 
         if not isinstance(remote_ok, bool):
-            raise ValueError("Remote job flag must be a boolean.")
+            raise ValueError("remote_ok must be a boolean.")
 
-        s_loc = self.compute_loc_score(
-            candidate.get("location") or "",
-            job.get("location") or "",
+        location_score = self.compute_loc_score(
+            candidate.get("location"),
+            job.get("location"),
             remote_ok
         )
 
-        s_pref = self.compute_pref_score(
-            candidate.get("preferences") or {},
-            job.get("meta") or {}
+        job_meta = job.get("meta", {})
+
+        if not isinstance(job_meta, Mapping):
+            raise ValueError("Job meta must be a dictionary.")
+
+        job_preferences = {
+            "job_type": job_meta.get(
+                "job_type",
+                job.get("job_type")
+            ),
+            "salary": job_meta.get(
+                "salary",
+                job.get("salary")
+            ),
+        }
+
+        preference_score = self.compute_pref_score(
+            candidate.get("preferences", {}),
+            job_preferences
         )
 
-        # # Weighted compatibility score
-        # total_score = (
-        #     self.weights["skill"] * s_skill
-        #     + self.weights["exp"] * s_exp
-        #     + self.weights["edu"] * s_edu
-        #     + self.weights["loc"] * s_loc
-        #     + self.weights["pref"] * s_pref
-        # )
-
-        # Weighted compatibility score
-        available_scores = {
-            "skill": s_skill,
-            "exp": s_exp,
-            "edu": s_edu,
-            "loc": s_loc,
-            "pref": s_pref
+        breakdown = {
+            "S_skill": skill_score,
+            "S_exp": experience_score,
+            "S_edu": education_score,
+            "S_loc": location_score,
+            "S_pref": preference_score,
         }
+
+        score_keys = {
+            "S_skill": "skill",
+            "S_exp": "exp",
+            "S_edu": "edu",
+            "S_loc": "loc",
+            "S_pref": "pref",
+        }
+
+        active_scores = [
+            (score_keys[key], value)
+            for key, value in breakdown.items()
+            if value is not None
+        ]
 
         active_weight = sum(
             self.weights[key]
-            for key, score in available_scores.items()
-            if score is not None
+            for key, _ in active_scores
         )
 
         if active_weight <= 0:
             total_score = 0.0
         else:
             total_score = sum(
-                self.weights[key] * score
-                for key, score in available_scores.items()
-                if score is not None
+                self.weights[key] * value
+                for key, value in active_scores
             ) / active_weight
 
-
-        # Explainable scoring reasons
-        education_explanation = (
-            f"Education: {candidate_edu or 'Not provided'} vs "
-            f"{required_edu or 'Not specified'} ({s_edu}%)."
-            if s_edu is not None
-            else "Education score excluded because education data or requirement is missing."
+        total_score = round(
+            max(0.0, min(100.0, total_score)),
+            2
         )
 
-        experience_explanation = (
-            f"Experience: {candidate_exp} years vs "
-            f"{required_exp} years required ({s_exp}%)."
-            if s_exp is not None
-            else "Experience score excluded because candidate experience or job requirement is missing."
+        explanations = []
+
+        if skill_score is None:
+            explanations.append(
+                "no valid required skills were provided; skill score was excluded."
+            )
+        else:
+            explanations.append(
+                f"Skill compatibility: {skill_score}%."
+            )
+
+        explanations.append(
+            f"Experience compatibility: "
+            f"{experience_score if experience_score is not None else 'Not evaluated'}%."
         )
 
-        preference_explanation = (
-            f"Job preference compatibility: {s_pref}%."
-            if s_pref is not None
-            else "Job preference score excluded because preference data is missing."
-        )
-        skill_explanation = (
-            f"Matched {len(matched)}/{len(matched) + len(missing)} "
-            f"required skills ({s_skill}%)."
-            if s_skill is not None
-            else "Skill score excluded because no valid required skills were provided."
+        explanations.append(
+            f"Education compatibility: "
+            f"{education_score if education_score is not None else 'Not evaluated'}%."
         )
 
-        reasons = [
-            skill_explanation,
-            experience_explanation,
+        explanations.append(
+            f"Location compatibility: "
+            f"{location_score if location_score is not None else 'Not evaluated'}%."
+        )
 
-            education_explanation,
+        explanations.append(
+            f"Preference compatibility: "
+            f"{preference_score if preference_score is not None else 'Not evaluated'}%."
+        )
 
-            f"Location compatibility: {s_loc}%.",
+        if matched_skills:
+            explanations.append(
+                "Matched skills: " + ", ".join(matched_skills) + "."
+            )
 
-            preference_explanation
-        ]
-
-        if missing:
-            reasons.append(
-                f"Skill gaps to address: {', '.join(missing)}."
+        if missing_skills:
+            explanations.append(
+                "Missing skills: " + ", ".join(missing_skills) + "."
             )
 
         return {
             "candidate_id": candidate_id,
             "job_id": job_id,
-            "total_score": round(total_score, 2),
-
-            "breakdown": {
-                "S_skill": s_skill,
-                "S_exp": s_exp,
-                "S_edu": s_edu,
-                "S_loc": s_loc,
-                "S_pref": s_pref
-            },
-
-            "matched_skills": matched,
-            "missing_skills": missing,
-            "explanations": reasons
+            "total_score": total_score,
+            "breakdown": breakdown,
+            "matched_skills": matched_skills,
+            "missing_skills": missing_skills,
+            "explanations": explanations,
         }
-   # --------------------------------------------------
-    # RANKING
+    # --------------------------------------------------
+    # Candidate ranking
     # --------------------------------------------------
 
     def rank_candidates_for_job(
         self,
-        candidates: list[dict],
-        job: dict
-    ) -> list[dict]:
+        candidates,
+        job
+    ):
 
-        if not isinstance(candidates, list):
-            raise ValueError("Candidates must be a list.")
+        if not isinstance(candidates, (list, tuple)):
+            raise ValueError(
+                "Candidates must be a list or tuple."
+            )
 
-        results = [
-            self.score_pair(candidate, job)
-            for candidate in candidates
-        ]
+        if not isinstance(job, Mapping):
+            raise ValueError("Job must be a dictionary.")
 
-        return sorted(
-            results,
-            key=lambda result: result["total_score"],
+        # Validate job before processing candidates.
+        self._validate_id(
+            job.get("id"),
+            "Job ID"
+        )
+
+        ranked_candidates = []
+
+        for candidate in candidates:
+
+            result = self.score_pair(
+                candidate,
+                job
+            )
+
+            ranked_candidates.append(result)
+
+        ranked_candidates.sort(
+            key=lambda item: item["total_score"],
             reverse=True
         )
+
+        return ranked_candidates

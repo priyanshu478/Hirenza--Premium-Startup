@@ -22,7 +22,6 @@ app = FastAPI(
     version="1.0.0"
 )
 
-matcher = ExplainableMatcher(use_ml_normalizer=False)
 
 
 class StrictModel(BaseModel):

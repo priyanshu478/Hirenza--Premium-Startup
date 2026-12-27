@@ -1,101 +1,140 @@
 
 import math
-from functools import lru_cache
-
-import numpy as np
-from sentence_transformers import SentenceTransformer
-
-
-DEFAULT_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
-
-# Maximum number of text embeddings retained in memory.
-EMBEDDING_CACHE_SIZE = 4096
+import re
+from collections import Counter
 
 
 class SemanticMatcher:
     """
-    Generates semantic embeddings and calculates
-    cosine similarity between candidates and jobs.
+    Lightweight TF-IDF-style similarity matcher.
+    Uses pure Python without PyTorch or external ML models.
 
-    Model caching avoids repeated model loading.
-    Embedding caching avoids repeated encoding of unchanged text.
+    Each candidate is compared independently with the job description.
+    This keeps batch and single-candidate scores consistent.
     """
 
-    def __init__(self, model_name: str = DEFAULT_MODEL_NAME):
-        if not isinstance(model_name, str) or not model_name.strip():
-            raise ValueError("Model name must be a non-empty string.")
+    STOP_WORDS = {
+        "a", "an", "the", "and", "or", "but", "if",
+        "in", "on", "at", "to", "for", "of", "with",
+        "by", "from", "is", "are", "was", "were",
+        "be", "been", "being", "this", "that", "these",
+        "those", "as", "it", "its", "i", "we", "you",
+        "he", "she", "they", "them", "their", "our",
+        "your", "my", "me", "have", "has", "had"
+    }
 
-        self.model_name = model_name.strip()
-        self.model = self._load_model(self.model_name)
-
-    @staticmethod
-    @lru_cache(maxsize=2)
-    def _load_model(model_name: str):
-        return SentenceTransformer(model_name)
-
-    @staticmethod
-    @lru_cache(maxsize=EMBEDDING_CACHE_SIZE)
-    def _encode_cached(model_name: str, text: str) -> np.ndarray:
-        """
-        Cache embeddings using model name and normalized text
-        as the cache key.
-        """
-
-        model = SemanticMatcher._load_model(model_name)
-
-        embedding = model.encode(
-            text,
-            convert_to_numpy=True,
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
-
-        embedding = np.asarray(embedding, dtype=np.float32)
-
-        if not np.all(np.isfinite(embedding)):
-            raise ValueError("Generated embedding contains invalid values.")
-
-        # Prevent callers from modifying the cached array.
-        embedding.setflags(write=False)
-
-        return embedding
-
-    def encode(self, text: str) -> np.ndarray:
+    @classmethod
+    def _tokenize(cls, text):
         if not isinstance(text, str):
-            raise ValueError("Input text must be a string.")
+            return []
 
-        text = text.strip()
+        tokens = re.findall(r"[a-zA-Z0-9+#.]+", text.lower())
 
-        if not text:
-            raise ValueError("Input text cannot be empty.")
+        return [
+            token for token in tokens
+            if token not in cls.STOP_WORDS
+        ]
 
-        embedding = self._encode_cached(
-            self.model_name,
-            text
+    @staticmethod
+    def _cosine_similarity(vector_a, vector_b):
+        dot_product = sum(
+            vector_a.get(token, 0.0) * vector_b.get(token, 0.0)
+            for token in vector_a
         )
 
-        # Return a copy so external code cannot mutate the cache.
-        return embedding.copy()
-
-    def similarity(self, candidate_text: str, job_text: str) -> float:
-        candidate_embedding = self.encode(candidate_text)
-        job_embedding = self.encode(job_text)
-
-        score = float(
-            np.dot(candidate_embedding, job_embedding)
+        norm_a = math.sqrt(
+            sum(value * value for value in vector_a.values())
         )
 
-        if not math.isfinite(score):
-            raise ValueError("Similarity score is invalid.")
+        norm_b = math.sqrt(
+            sum(value * value for value in vector_b.values())
+        )
 
-        return round(max(0.0, min(100.0, score * 100)), 2)
+        if norm_a == 0 or norm_b == 0:
+            return 0.0
+
+        return dot_product / (norm_a * norm_b)
 
     @classmethod
-    def embedding_cache_info(cls):
-        """Return embedding cache statistics."""
-        return cls._encode_cached.cache_info()
+    def _similarity_from_tokens(cls, candidate_tokens, job_tokens):
+        if not candidate_tokens or not job_tokens:
+            return 0.0
+
+        documents = [candidate_tokens, job_tokens]
+        document_count = len(documents)
+
+        document_frequency = Counter()
+
+        for tokens in documents:
+            document_frequency.update(set(tokens))
+
+        def make_vector(tokens):
+            frequencies = Counter(tokens)
+            vector = {}
+            total_tokens = len(tokens)
+
+            for token, count in frequencies.items():
+                tf = count / total_tokens
+
+                idf = math.log(
+                    (document_count + 1) /
+                    (document_frequency[token] + 1)
+                ) + 1
+
+                vector[token] = tf * idf
+
+            return vector
+
+        candidate_vector = make_vector(candidate_tokens)
+        job_vector = make_vector(job_tokens)
+
+        score = cls._cosine_similarity(
+            candidate_vector,
+            job_vector
+        )
+
+        return round(
+            max(0.0, min(100.0, score * 100)),
+            2
+        )
 
     @classmethod
-    def clear_embedding_cache(cls):
-        """Clear cached embeddings."""
-        cls._encode_cached.cache_clear()
+    def similarity_many(cls, candidate_texts, job_text, batch_size=8):
+        if not isinstance(candidate_texts, list):
+            raise ValueError("candidate_texts must be a list")
+
+        if not isinstance(job_text, str):
+            raise ValueError("job_text must be a string")
+
+        if (
+            isinstance(batch_size, bool)
+            or not isinstance(batch_size, int)
+            or batch_size <= 0
+        ):
+            raise ValueError("batch_size must be positive")
+
+        job_tokens = cls._tokenize(job_text)
+
+        results = []
+
+        for start in range(0, len(candidate_texts), batch_size):
+            batch = candidate_texts[start:start + batch_size]
+
+            for candidate_text in batch:
+                candidate_tokens = cls._tokenize(candidate_text)
+
+                score = cls._similarity_from_tokens(
+                    candidate_tokens,
+                    job_tokens
+                )
+
+                results.append(score)
+
+        return results
+
+    @classmethod
+    def similarity(cls, candidate_text, job_text):
+        return cls.similarity_many(
+            [candidate_text],
+            job_text
+        )[0]

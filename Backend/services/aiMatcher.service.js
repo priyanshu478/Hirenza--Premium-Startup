@@ -33,7 +33,17 @@ export const rankCandidatesWithAI = async (job, candidates) => {
     const result = await response.json().catch(() => null);
 
     if (!response.ok) {
-      const error = new Error("AI Matcher request failed.");
+      const errorBody = JSON.stringify(result);
+
+      console.error("AI Matcher upstream error:", {
+        status: response.status,
+        body: errorBody
+      });
+
+      const error = new Error(
+        `AI Matcher request failed with status ${response.status}: ${errorBody}`
+      );
+
       error.status = response.status;
       throw error;
     }

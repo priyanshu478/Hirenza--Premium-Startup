@@ -4,7 +4,10 @@ import math
 from threading import Lock
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
+try:
+    from sentence_transformers import SentenceTransformer
+except ImportError:
+    SentenceTransformer = None
 
 
 logger = logging.getLogger(__name__)
@@ -26,6 +29,11 @@ class SemanticMatcher:
     def _get_model(cls):
         if cls._model is not None:
             return cls._model
+        if SentenceTransformer is None:
+            raise ImportError(
+                "sentence-transformers is not installed. "
+                "Semantic matching is unavailable."
+            )
 
         with cls._model_lock:
             if cls._model is None:

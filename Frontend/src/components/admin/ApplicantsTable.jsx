@@ -14,93 +14,282 @@ const statusClass = {
 const formatScore = (value) =>
   value == null ? 'Not available' : `${Number(value).toFixed(1)}%`
 
+
 function AIRankingCard({ result }) {
   const breakdown = result.breakdown || {}
 
+  const metrics = [
+    ['Skills', breakdown.S_skill],
+    ['Experience', breakdown.S_exp],
+    ['Education', breakdown.S_edu],
+    ['Location', breakdown.S_loc],
+    ['Preferences', breakdown.S_pref]
+  ]
+
+  const getProgress = (value) => {
+    if (value == null || !Number.isFinite(Number(value))) return 0
+    return Math.min(100, Math.max(0, Number(value)))
+  }
+
+  const explanations = result.explanations || []
+
+  const semanticExplanation = explanations.find((item) =>
+    /semantic similarity/i.test(item)
+  )
+
+  const semanticValue = semanticExplanation?.match(
+    /semantic similarity:\s*([\d.]+)\s*%/i
+  )?.[1]
+
+  const otherExplanations = explanations.filter(
+    (item) => !/semantic similarity/i.test(item)
+  )
+
   return (
-    <div className="mt-5 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-5">
-      <div className="flex items-center gap-2">
-        <BrainCircuit size={18} className="text-indigo-600" />
-        <h3 className="font-bold text-indigo-950">AI Match Analysis</h3>
-      </div>
+    <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
-      <div className="mt-4 flex flex-wrap items-center gap-4">
-        <div>
-          <p className="text-xs text-slate-500">Overall match score</p>
-          <p className="text-3xl font-bold text-indigo-700">
-            {formatScore(result.total_score)}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        {[
-          ['Skills', breakdown.S_skill],
-          ['Experience', breakdown.S_exp],
-          ['Education', breakdown.S_edu],
-          ['Location', breakdown.S_loc],
-          ['Preferences', breakdown.S_pref]
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-xl bg-white p-3">
-            <p className="text-xs text-slate-500">{label}</p>
-            <p className="mt-1 font-semibold text-slate-800">
-              {formatScore(value)}
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-indigo-50 via-white to-orange-50 px-5 py-4">
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-indigo-100 p-2.5">
+            <BrainCircuit size={21} className="text-indigo-600" />
+          </div>
+          <div>
+            <h3 className="font-bold text-slate-900">
+              AI Match Analysis
+            </h3>
+            <p className="text-xs text-slate-500">
+              Explainable candidate compatibility
             </p>
           </div>
-        ))}
+        </div>
+
+        <span className="rounded-full border border-indigo-100 bg-white px-3 py-1 text-xs font-semibold text-indigo-700">
+          AI Powered
+        </span>
       </div>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <div>
-          <p className="text-sm font-semibold text-emerald-700">
-            Matched skills
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {result.matched_skills?.length ? (
-              result.matched_skills.map((skill) => (
-                <span key={skill} className="rounded-full bg-emerald-100 px-3 py-1 text-xs text-emerald-800">
-                  {skill}
-                </span>
-              ))
-            ) : (
-              <span className="text-xs text-slate-500">No matched skills available</span>
-            )}
+      <div className="space-y-6 p-5">
+
+        {/* Overall Score */}
+        <div className="flex flex-wrap items-center justify-between gap-5 rounded-2xl bg-gradient-to-r from-indigo-50 to-orange-50 p-5">
+          <div>
+            <p className="text-sm font-medium text-slate-600">
+              Overall Match Score
+            </p>
+            <p className="mt-1 text-4xl font-extrabold tracking-tight text-indigo-700">
+              {formatScore(result.total_score)}
+            </p>
+            <p className="mt-2 text-xs text-slate-500">
+              Combined candidate-job compatibility
+            </p>
+          </div>
+
+          <div className="relative flex h-24 w-24 items-center justify-center rounded-full"
+            style={{
+              background: `conic-gradient(#4f46e5 ${getProgress(result.total_score) * 3.6}deg, #e2e8f0 0deg)`
+            }}
+          >
+            <div className="flex h-[76px] w-[76px] items-center justify-center rounded-full bg-white">
+              <span className="text-lg font-bold text-slate-800">
+                {result.total_score == null
+                  ? 'N/A'
+                  : `${getProgress(result.total_score).toFixed(0)}%`}
+              </span>
+            </div>
           </div>
         </div>
 
+        {/* Compatibility Breakdown */}
         <div>
-          <p className="text-sm font-semibold text-rose-700">
-            Missing skills
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {result.missing_skills?.length ? (
-              result.missing_skills.map((skill) => (
-                <span key={skill} className="rounded-full bg-rose-100 px-3 py-1 text-xs text-rose-800">
-                  {skill}
-                </span>
-              ))
-            ) : (
-              <span className="text-xs text-slate-500">No missing skills reported</span>
-            )}
+          <div className="mb-4">
+            <h4 className="font-bold text-slate-900">
+              Compatibility Breakdown
+            </h4>
+            <p className="mt-1 text-xs text-slate-500">
+              Individual matching dimensions
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {metrics.map(([label, value]) => {
+              const available =
+                value != null && Number.isFinite(Number(value))
+
+              return (
+                <div
+                  key={label}
+                  className="rounded-xl border border-slate-100 bg-slate-50/70 p-4"
+                >
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-sm font-medium text-slate-700">
+                      {label}
+                    </span>
+                    <span className="text-sm font-bold text-slate-900">
+                      {formatScore(value)}
+                    </span>
+                  </div>
+
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-violet-500 transition-all duration-500"
+                      style={{
+                        width: `${available ? getProgress(value) : 0}%`
+                      }}
+                    />
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </div>
-      </div>
 
-      {result.explanations?.length > 0 && (
-        <div className="mt-4 border-t border-indigo-100 pt-4">
-          <p className="text-sm font-semibold text-slate-800">
-            AI explanations
-          </p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">
-            {result.explanations.map((explanation, index) => (
-              <li key={index}>{explanation}</li>
-            ))}
-          </ul>
+        {/* Skills Analysis */}
+        <div>
+          <h4 className="mb-3 font-bold text-slate-900">
+            Skills Analysis
+          </h4>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                  ✓
+                </span>
+                <p className="text-sm font-bold text-emerald-800">
+                  Matched Skills
+                </p>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                {result.matched_skills?.length ? (
+                  result.matched_skills.map((skill) => (
+                    <span
+                      key={skill}
+                      className="rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-emerald-800"
+                    >
+                      {skill}
+                    </span>
+                  ))
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    No matched skills available
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-4">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-100 text-rose-700">
+                  !
+                </span>
+                <p className="text-sm font-bold text-rose-800">
+                  Missing Skills
+                </p>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                {result.missing_skills?.length ? (
+                  result.missing_skills.map((skill) => (
+                    <span
+                      key={skill}
+                      className="rounded-full border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-800"
+                    >
+                      {skill}
+                    </span>
+                  ))
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    No missing skills reported
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
-      )}
+
+        {/* Semantic Similarity */}
+        {semanticValue != null && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-violet-100 bg-violet-50/60 p-4">
+            <div className="flex items-center gap-3">
+              <div className="rounded-lg bg-violet-100 p-2">
+                <BrainCircuit size={18} className="text-violet-700" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-slate-800">
+                  Semantic Similarity
+                </p>
+                <p className="text-xs text-slate-500">
+                  Resume and job description context similarity
+                </p>
+              </div>
+            </div>
+            <span className="text-xl font-bold text-violet-700">
+              {Number(semanticValue).toFixed(2)}%
+            </span>
+          </div>
+        )}
+
+        {/* AI Explanations */}
+        {otherExplanations.length > 0 && (
+          <div className="border-t border-slate-100 pt-5">
+            <h4 className="mb-3 font-bold text-slate-900">
+              AI Matching Insights
+            </h4>
+
+            <div className="space-y-2">
+              {otherExplanations.map((explanation, index) => (
+                <div
+                  key={index}
+                  className="flex items-start gap-3 rounded-xl bg-slate-50 p-3"
+                >
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
+                    {index + 1}
+                  </span>
+                  <p className="text-sm leading-relaxed text-slate-600">
+                    {explanation}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Scoring Method */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <p className="text-sm font-bold text-slate-800">
+            How AI Calculates Match Score
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <div className="rounded-lg bg-white p-3">
+              <p className="text-2xl font-extrabold text-indigo-700">
+                80%
+              </p>
+              <p className="mt-1 text-xs font-medium text-slate-600">
+                Structured Matching
+              </p>
+            </div>
+            <div className="rounded-lg bg-white p-3">
+              <p className="text-2xl font-extrabold text-orange-600">
+                20%
+              </p>
+              <p className="mt-1 text-xs font-medium text-slate-600">
+                Semantic Similarity
+              </p>
+            </div>
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-slate-500">
+            Final score combines structured compatibility and semantic
+            similarity to provide an explainable candidate ranking.
+          </p>
+        </div>
+
+      </div>
     </div>
   )
 }
+
 
 export default function ApplicantsTable({
   applications,
@@ -117,6 +306,22 @@ export default function ApplicantsTable({
       candidate
     ])
   )
+  const sortedApplications = [...applications].sort((a, b) => {
+    const applicantAId = a.applicant?._id?.toString()
+    const applicantBId = b.applicant?._id?.toString()
+
+    const scoreA = rankedByCandidateId.get(applicantAId)?.total_score
+    const scoreB = rankedByCandidateId.get(applicantBId)?.total_score
+
+    const validA = Number.isFinite(Number(scoreA)) && scoreA != null
+    const validB = Number.isFinite(Number(scoreB)) && scoreB != null
+
+    if (!validA && !validB) return 0
+    if (!validA) return 1
+    if (!validB) return -1
+
+    return Number(scoreB) - Number(scoreA)
+  })
 
   const updateStatus = async (applicationId, status) => {
     setError('')
@@ -164,7 +369,7 @@ export default function ApplicantsTable({
           </p>
         )}
 
-        {applications.map((application) => {
+        {sortedApplications.map((application) => {
           const applicant = application.applicant || {}
           const status = (application.status || 'pending').toLowerCase()
           const aiResult = rankedByCandidateId.get(

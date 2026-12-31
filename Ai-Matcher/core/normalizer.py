@@ -48,6 +48,24 @@ SKILL_SYNONYMS = {
     # Next.js
     "nextjs": "next.js",
 
+        # Digital Marketing
+    "search engine optimization": "seo",
+    "search engine marketing": "sem",
+    "google adwords": "google ads",
+    "adwords": "google ads",
+    "facebook ads": "meta ads",
+    "instagram ads": "meta ads",
+    "social media management": "social media marketing",
+    "social media": "social media marketing",
+    "email campaigns": "email marketing",
+    "google analytics 4": "google analytics",
+    "ga4": "google analytics",
+    "keyword analysis": "keyword research",
+    "content creation": "content marketing",
+    "performance advertising": "performance marketing",
+    "influencer campaigns": "influencer marketing",
+    "market research": "market research",
+
     # Other common aliases
     "tailwind": "tailwind css",
     "ms sql": "sql server",
@@ -134,6 +152,28 @@ CANONICAL_SKILLS = sorted(set(SKILL_SYNONYMS.values()) | {
     "selenium",
     "pytest",
     "jest",
+
+    # Digital Marketing
+    "seo",
+    "sem",
+    "google ads",
+    "meta ads",
+    "social media marketing",
+    "content marketing",
+    "email marketing",
+    "google analytics",
+    "keyword research",
+    "campaign management",
+    "lead generation",
+    "copywriting",
+    "marketing automation",
+    "performance marketing",
+    "affiliate marketing",
+    "influencer marketing",
+    "branding",
+    "market research",
+    "crm",
+    "canva",
 })
 
 

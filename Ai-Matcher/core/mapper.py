@@ -130,8 +130,7 @@ class MongoAIMapper:
 
         location = location.strip() or None if location is not None else None
 
-        # Current UI defaults jobType to full-time.
-        # Do not assume this is an explicitly selected preference.
+        # Do not assume the UI default is an explicit preference.
         job_type = None
 
         candidate_semantic_parts = [
@@ -178,21 +177,26 @@ class MongoAIMapper:
             if not isinstance(requirement, str):
                 raise ValueError("Each job requirement must be a string.")
 
-        # Prefer the dedicated technical skills field.
-        # Fall back to requirements only for legacy jobs
-        # where requiredSkills was never stored.
+        # Validate dedicated skills BEFORE applying fallback.
         if "requiredSkills" in job:
-            skills_input = job.get("requiredSkills")
+            raw_required_skills = job["requiredSkills"]
         elif "required_skills" in job:
-            skills_input = job.get("required_skills")
+            raw_required_skills = job["required_skills"]
         else:
-            skills_input = requirements
+            raw_required_skills = []
 
-        if skills_input is None:
-            skills_input = []
+        if raw_required_skills is None:
+            raw_required_skills = []
 
-        if not isinstance(skills_input, list):
+        if not isinstance(raw_required_skills, list):
             raise ValueError("Job required skills must be a list.")
+
+        # Empty dedicated skills fall back to requirements.
+        skills_input = (
+            raw_required_skills
+            if raw_required_skills
+            else requirements
+        )
 
         required_skills = {}
         semantic_skills = []
@@ -210,11 +214,9 @@ class MongoAIMapper:
 
             normalized = self.normalizer.normalize_skill(cleaned)
 
-            # Score only recognized canonical skills.
             if normalized in CANONICAL_SKILLS:
                 required_skills[normalized] = 1.0
 
-        # Descriptive requirements are not treated as technical skills.
         unscored_requirements = [
             requirement.strip()
             for requirement in requirements

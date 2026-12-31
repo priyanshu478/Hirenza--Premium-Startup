@@ -42,9 +42,9 @@ const userSchema = new mongoose.Schema(
         default: [],
       },
 
-      experience: {
-        type: [String],
-        default: [],
+      experienceYears: {
+        type: Number,
+        default: 0,
       },
 
       // Education details

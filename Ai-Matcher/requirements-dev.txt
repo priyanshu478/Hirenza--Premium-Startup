@@ -1,0 +1,7 @@
+
+-r requirements.txt
+
+pytest==9.2.0
+matplotlib
+scikit-learn==1.10.0
+psutil

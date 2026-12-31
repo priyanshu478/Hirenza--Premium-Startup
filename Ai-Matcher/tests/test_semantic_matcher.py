@@ -114,11 +114,11 @@ def test_invalid_batch_size():
             batch_size=0
         )
 
-
-def test_no_common_words_returns_zero():
+def test_no_common_words_returns_valid_semantic_score():
     score = SemanticMatcher.similarity(
         "Graphic designer",
         "Database administrator"
     )
 
-    assert score == 0.0
+    assert isinstance(score, float)
+    assert 0.0 <= score <= 100.0

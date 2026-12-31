@@ -1,139 +1,151 @@
 
+import logging
 import math
-import re
-from collections import Counter
+from threading import Lock
+
+import numpy as np
+from sentence_transformers import SentenceTransformer
+
+
+logger = logging.getLogger(__name__)
 
 
 class SemanticMatcher:
     """
-    Lightweight TF-IDF-style similarity matcher.
-    Uses pure Python without PyTorch or external ML models.
+    Contextual semantic similarity using Sentence Transformers.
 
-    Each candidate is compared independently with the job description.
-    This keeps batch and single-candidate scores consistent.
+    Uses all-MiniLM-L6-v2 embeddings and cosine similarity.
     """
 
-    STOP_WORDS = {
-        "a", "an", "the", "and", "or", "but", "if",
-        "in", "on", "at", "to", "for", "of", "with",
-        "by", "from", "is", "are", "was", "were",
-        "be", "been", "being", "this", "that", "these",
-        "those", "as", "it", "its", "i", "we", "you",
-        "he", "she", "they", "them", "their", "our",
-        "your", "my", "me", "have", "has", "had"
-    }
+    MODEL_NAME = "all-MiniLM-L6-v2"
+
+    _model = None
+    _model_lock = Lock()
 
     @classmethod
-    def _tokenize(cls, text):
+    def _get_model(cls):
+        if cls._model is not None:
+            return cls._model
+
+        with cls._model_lock:
+            if cls._model is None:
+                try:
+                    cls._model = SentenceTransformer(
+                        cls.MODEL_NAME,
+                        device="cpu",
+                        local_files_only=True
+                    )
+                    logger.info(
+                        "Semantic embedding model loaded: %s",
+                        cls.MODEL_NAME
+                    )
+                except Exception:
+                    logger.exception(
+                        "Failed to load semantic embedding model."
+                    )
+                    raise
+
+        return cls._model
+
+    @staticmethod
+    def _validate_text(text, field_name):
         if not isinstance(text, str):
-            return []
+            raise ValueError(f"{field_name} must be a string.")
 
-        tokens = re.findall(r"[a-zA-Z0-9+#.]+", text.lower())
-
-        return [
-            token for token in tokens
-            if token not in cls.STOP_WORDS
-        ]
+        return text.strip()
 
     @staticmethod
     def _cosine_similarity(vector_a, vector_b):
-        dot_product = sum(
-            vector_a.get(token, 0.0) * vector_b.get(token, 0.0)
-            for token in vector_a
-        )
-
-        norm_a = math.sqrt(
-            sum(value * value for value in vector_a.values())
-        )
-
-        norm_b = math.sqrt(
-            sum(value * value for value in vector_b.values())
-        )
+        norm_a = np.linalg.norm(vector_a)
+        norm_b = np.linalg.norm(vector_b)
 
         if norm_a == 0 or norm_b == 0:
             return 0.0
 
-        return dot_product / (norm_a * norm_b)
-
-    @classmethod
-    def _similarity_from_tokens(cls, candidate_tokens, job_tokens):
-        if not candidate_tokens or not job_tokens:
-            return 0.0
-
-        documents = [candidate_tokens, job_tokens]
-        document_count = len(documents)
-
-        document_frequency = Counter()
-
-        for tokens in documents:
-            document_frequency.update(set(tokens))
-
-        def make_vector(tokens):
-            frequencies = Counter(tokens)
-            vector = {}
-            total_tokens = len(tokens)
-
-            for token, count in frequencies.items():
-                tf = count / total_tokens
-
-                idf = math.log(
-                    (document_count + 1) /
-                    (document_frequency[token] + 1)
-                ) + 1
-
-                vector[token] = tf * idf
-
-            return vector
-
-        candidate_vector = make_vector(candidate_tokens)
-        job_vector = make_vector(job_tokens)
-
-        score = cls._cosine_similarity(
-            candidate_vector,
-            job_vector
+        score = float(
+            np.dot(vector_a, vector_b) / (norm_a * norm_b)
         )
 
-        return round(
-            max(0.0, min(100.0, score * 100)),
-            2
-        )
+        return max(0.0, min(100.0, score * 100))
 
     @classmethod
-    def similarity_many(cls, candidate_texts, job_text, batch_size=8):
+    def similarity_many(
+        cls,
+        candidate_texts,
+        job_text,
+        batch_size=8
+    ):
         if not isinstance(candidate_texts, list):
-            raise ValueError("candidate_texts must be a list")
+            raise ValueError("candidate_texts must be a list.")
 
-        if not isinstance(job_text, str):
-            raise ValueError("job_text must be a string")
+        job_text = cls._validate_text(job_text, "job_text")
+
+        if not job_text:
+            raise ValueError("job_text cannot be empty.")
 
         if (
             isinstance(batch_size, bool)
             or not isinstance(batch_size, int)
             or batch_size <= 0
         ):
-            raise ValueError("batch_size must be positive")
+            raise ValueError("batch_size must be positive.")
 
-        job_tokens = cls._tokenize(job_text)
+        if not candidate_texts:
+            return []
 
-        results = []
+        valid_indices = []
+        valid_texts = []
+        results = [0.0] * len(candidate_texts)
 
-        for start in range(0, len(candidate_texts), batch_size):
-            batch = candidate_texts[start:start + batch_size]
+        for index, text in enumerate(candidate_texts):
+            if isinstance(text, str) and text.strip():
+                valid_indices.append(index)
+                valid_texts.append(text.strip())
 
-            for candidate_text in batch:
-                candidate_tokens = cls._tokenize(candidate_text)
+        if not valid_texts:
+            return results
 
-                score = cls._similarity_from_tokens(
-                    candidate_tokens,
-                    job_tokens
-                )
+        model = cls._get_model()
 
-                results.append(score)
+        job_embedding = model.encode(
+            job_text,
+            convert_to_numpy=True,
+            normalize_embeddings=True,
+            show_progress_bar=False
+        )
+
+        candidate_embeddings = model.encode(
+            valid_texts,
+            batch_size=batch_size,
+            convert_to_numpy=True,
+            normalize_embeddings=True,
+            show_progress_bar=False
+        )
+
+        scores = np.dot(
+            candidate_embeddings,
+            job_embedding
+        )
+
+        for index, score in zip(valid_indices, scores):
+            if not math.isfinite(float(score)):
+                raise ValueError("Invalid semantic similarity score.")
+
+            results[index] = round(
+                max(0.0, min(100.0, float(score) * 100)),
+                2
+            )
 
         return results
 
     @classmethod
     def similarity(cls, candidate_text, job_text):
+        if (
+            not isinstance(candidate_text, str)
+            or not candidate_text.strip()
+        ):
+            return 0.0
+
         return cls.similarity_many(
             [candidate_text],
             job_text

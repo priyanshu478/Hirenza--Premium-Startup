@@ -33,7 +33,7 @@ export const postJob = async (req, res) => {
         const userId = req.id;
 
         const salaryValue = Number(salary);
-        const experienceValue = Number(experience);
+        const experienceLevel = Number(experience);
         const positionValue = Number(position);
 
         const parsedRequirements = Array.isArray(requirements)
@@ -63,7 +63,7 @@ export const postJob = async (req, res) => {
             || typeof location !== "string" || !location.trim()
             || !JOB_TYPES.includes(jobType)
             || experience === undefined || experience === null || (typeof experience === "string" && !experience.trim())
-            || !Number.isFinite(experienceValue) || experienceValue < 0
+            || !Number.isFinite(experienceLevel) || experienceLevel < 0
             || !Number.isInteger(positionValue) || positionValue < 1
             || typeof companyId !== "string" || !/^[a-f\d]{24}$/i.test(companyId)
             || (
@@ -99,7 +99,7 @@ export const postJob = async (req, res) => {
             salary: salaryValue,
             location: location.trim(),
             jobType,
-            experienceLevel: experienceValue,
+            experienceLevel,
             position: positionValue,
             company: companyId,
             created_by: userId

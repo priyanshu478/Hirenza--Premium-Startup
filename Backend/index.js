@@ -2,7 +2,7 @@ import express from "express";
 import mongoose from "mongoose";
 import cookieParser from "cookie-parser";
 import cors from "cors";
-import dotenv from "dotenv";
+import "dotenv/config";
 import connectDB from "./utils/db.js";
 
 import userRoutes from "./routes/user.routes.js";
@@ -10,7 +10,7 @@ import companyRoutes from "./routes/company.routes.js";
 import jobRoutes from "./routes/job.routes.js";
 import applicationRoutes from "./routes/application.routes.js";
 
-dotenv.config({});
+// dotenv.config({});
 if (!process.env.SECRET_KEY) {
   throw new Error("SECRET_KEY must be configured before starting the API.");
 }

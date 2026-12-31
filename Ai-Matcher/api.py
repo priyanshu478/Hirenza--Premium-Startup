@@ -303,6 +303,11 @@ class MongoJob(StrictModel):
 class MongoRankRequest(StrictModel):
     job: MongoJob
     candidates: list[MongoCandidate] = Field(max_length=100)
+class MongoJobRecommendationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    candidate: MongoCandidate
+    jobs: list[MongoJob] = Field(min_length=1, max_length=100)
 
 
 @app.post("/rank/mongodb")
@@ -332,3 +337,38 @@ def rank_mongodb_candidates(req: MongoRankRequest):
             status_code=422,
             detail=str(exc)
         ) from exc
+
+@app.post("/recommend/mongodb")
+def recommend_jobs_for_candidate(request: MongoJobRecommendationRequest):
+    try:
+        mapped_candidate = mongo_mapper.map_candidate_to_ai(
+            request.candidate.model_dump()
+        )
+
+        recommendations = []
+
+        for job in request.jobs:
+            mapped_job = mongo_mapper.map_job_to_ai(
+                job.model_dump()
+            )
+
+            result = hybrid_matcher.rank_candidates_for_job(
+                [mapped_candidate],
+                mapped_job
+            )
+
+            if result:
+                recommendations.append(result[0])
+
+        recommendations.sort(
+            key=lambda item: item.get("total_score", 0),
+            reverse=True
+        )
+
+        return {
+            "candidate_id": mapped_candidate["id"],
+            "recommendations": recommendations
+        }
+
+    except (ValueError, TypeError, KeyError) as error:
+        raise HTTPException(status_code=422, detail=str(error))

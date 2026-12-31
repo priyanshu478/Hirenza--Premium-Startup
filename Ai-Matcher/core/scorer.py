@@ -1,3 +1,4 @@
+
 import math
 from collections.abc import Mapping
 
@@ -52,11 +53,7 @@ DEFAULT_WEIGHTS = {
 
 class ExplainableMatcher:
 
-    def __init__(
-        self,
-        weights=None,
-        use_ml_normalizer=False
-    ):
+    def __init__(self, weights=None, use_ml_normalizer=False):
         self.normalizer = SkillNormalizer(
             use_ml_fallback=use_ml_normalizer
         )
@@ -80,14 +77,14 @@ class ExplainableMatcher:
                 or not math.isfinite(value)
                 or value < 0
             ):
-                raise ValueError(
-                    f"Invalid weight for {key}."
-                )
+                raise ValueError(f"Invalid weight for {key}.")
 
         total = sum(self.weights.values())
 
         if not math.isfinite(total) or total <= 0:
-            raise ValueError("Total weights must be positive and finite.")
+            raise ValueError(
+                "Total weights must be positive and finite."
+            )
 
         self.weights = {
             key: value / total
@@ -100,11 +97,7 @@ class ExplainableMatcher:
 
     @staticmethod
     def _validate_id(value, field_name):
-
-        if (
-            not isinstance(value, str)
-            or not value.strip()
-        ):
+        if not isinstance(value, str) or not value.strip():
             raise ValueError(
                 f"{field_name} must be a non-empty string."
             )
@@ -113,7 +106,6 @@ class ExplainableMatcher:
 
     @staticmethod
     def _validate_number(value, field_name):
-
         if (
             isinstance(value, bool)
             or not isinstance(value, (int, float))
@@ -131,7 +123,6 @@ class ExplainableMatcher:
     # --------------------------------------------------
 
     def _normalize_skill(self, skill):
-
         if not isinstance(skill, str) or not skill.strip():
             raise ValueError("Skills must be non-empty strings.")
 
@@ -146,11 +137,7 @@ class ExplainableMatcher:
     # Skill scoring
     # --------------------------------------------------
 
-    def compute_skill_score(
-        self,
-        candidate_skills,
-        required_skills
-    ):
+    def compute_skill_score(self, candidate_skills, required_skills):
 
         if not isinstance(candidate_skills, (list, tuple, set)):
             raise ValueError(
@@ -173,7 +160,6 @@ class ExplainableMatcher:
         normalized_required = {}
 
         for skill, weight in required_skills.items():
-
             normalized_skill = self._normalize_skill(skill)
 
             weight = self._validate_number(
@@ -325,16 +311,10 @@ class ExplainableMatcher:
     # --------------------------------------------------
 
     @staticmethod
-    def compute_loc_score(
-        cand_loc,
-        job_loc,
-        remote_ok
-    ):
+    def compute_loc_score(cand_loc, job_loc, remote_ok):
 
         if not isinstance(remote_ok, bool):
-            raise ValueError(
-                "remote_ok must be a boolean."
-            )
+            raise ValueError("remote_ok must be a boolean.")
 
         if remote_ok:
             return 100.0
@@ -383,7 +363,6 @@ class ExplainableMatcher:
         job_type = job_preferences.get("job_type")
 
         if candidate_type is not None:
-
             if (
                 not isinstance(candidate_type, str)
                 or not candidate_type.strip()
@@ -391,7 +370,6 @@ class ExplainableMatcher:
                 raise ValueError("Invalid candidate job type.")
 
         if job_type is not None:
-
             if (
                 not isinstance(job_type, str)
                 or not job_type.strip()
@@ -399,7 +377,6 @@ class ExplainableMatcher:
                 raise ValueError("Invalid job type.")
 
         if candidate_type is not None and job_type is not None:
-
             scores.append(
                 100.0
                 if candidate_type.strip().lower()
@@ -422,7 +399,6 @@ class ExplainableMatcher:
                 "Offered salary"
             )
 
-        # A zero minimum salary is treated as unspecified.
         if (
             min_salary is not None
             and min_salary > 0
@@ -437,10 +413,18 @@ class ExplainableMatcher:
         if not scores:
             return None
 
-        return round(
-            sum(scores) / len(scores),
-            2
-        )
+        return round(sum(scores) / len(scores), 2)
+
+    # --------------------------------------------------
+    # Compatibility formatting
+    # --------------------------------------------------
+
+    @staticmethod
+    def _format_compatibility(value):
+        if value is None:
+            return "Not evaluated"
+
+        return f"{value:.1f}%"
 
     # --------------------------------------------------
     # Complete candidate-job scoring
@@ -465,7 +449,6 @@ class ExplainableMatcher:
         )
 
         candidate_skills = candidate.get("skills", [])
-
         required_skills = job.get("required_skills", {})
 
         skill_score, matched_skills, missing_skills = (
@@ -475,15 +458,28 @@ class ExplainableMatcher:
             )
         )
 
-        candidate_exp = candidate.get(
-            "experience_years",
-            candidate.get("experience")
-        )
 
-        experience_score = self.compute_exp_score(
-            candidate_exp,
-            job.get("min_experience")
-        )
+        candidate_exp = candidate.get("experience_years")
+
+        if candidate_exp is None:
+            candidate_exp = candidate.get("experience")
+
+        min_exp = job.get("min_experience")
+
+        if min_exp is None:
+            min_exp = job.get("experienceLevel")
+
+        # Missing job requirement means zero minimum experience.
+        if min_exp is None:
+            min_exp = 0
+
+        if candidate_exp is None:
+            experience_score = None
+        else:
+            experience_score = self.compute_exp_score(
+                candidate_exp,
+                min_exp
+            )
 
         education_score = self.compute_edu_score(
             candidate.get("education"),
@@ -562,47 +558,59 @@ class ExplainableMatcher:
             2
         )
 
+        # Only detailed insights are returned here.
+        # Compatibility percentages are already available
+        # in breakdown and should not be repeated in AI Insights.
+
         explanations = []
 
         if skill_score is None:
             explanations.append(
-                "no valid required skills were provided; skill score was excluded."
+                "no valid required skills were provided; "
+                "skill score was excluded."
             )
         else:
             explanations.append(
-                f"Skill compatibility: {skill_score}%."
+                f"Skill compatibility: {skill_score:.1f}%."
             )
 
         explanations.append(
-            f"Experience compatibility: "
-            f"{experience_score if experience_score is not None else 'Not evaluated'}%."
+            "Experience compatibility: "
+            + self._format_compatibility(experience_score)
+            + "."
         )
 
         explanations.append(
-            f"Education compatibility: "
-            f"{education_score if education_score is not None else 'Not evaluated'}%."
+            "Education compatibility: "
+            + self._format_compatibility(education_score)
+            + "."
         )
 
         explanations.append(
-            f"Location compatibility: "
-            f"{location_score if location_score is not None else 'Not evaluated'}%."
+            "Location compatibility: "
+            + self._format_compatibility(location_score)
+            + "."
         )
 
         explanations.append(
-            f"Preference compatibility: "
-            f"{preference_score if preference_score is not None else 'Not evaluated'}%."
+            "Preference compatibility: "
+            + self._format_compatibility(preference_score)
+            + "."
         )
 
         if matched_skills:
             explanations.append(
-                "Matched skills: " + ", ".join(matched_skills) + "."
+                "Matched skills: "
+                + ", ".join(matched_skills)
+                + "."
             )
 
         if missing_skills:
             explanations.append(
-                "Missing skills: " + ", ".join(missing_skills) + "."
+                "Missing skills: "
+                + ", ".join(missing_skills)
+                + "."
             )
-
         return {
             "candidate_id": candidate_id,
             "job_id": job_id,
@@ -612,15 +620,12 @@ class ExplainableMatcher:
             "missing_skills": missing_skills,
             "explanations": explanations,
         }
+
     # --------------------------------------------------
     # Candidate ranking
     # --------------------------------------------------
 
-    def rank_candidates_for_job(
-        self,
-        candidates,
-        job
-    ):
+    def rank_candidates_for_job(self, candidates, job):
 
         if not isinstance(candidates, (list, tuple)):
             raise ValueError(
@@ -630,21 +635,12 @@ class ExplainableMatcher:
         if not isinstance(job, Mapping):
             raise ValueError("Job must be a dictionary.")
 
-        # Validate job before processing candidates.
-        self._validate_id(
-            job.get("id"),
-            "Job ID"
-        )
+        self._validate_id(job.get("id"), "Job ID")
 
         ranked_candidates = []
 
         for candidate in candidates:
-
-            result = self.score_pair(
-                candidate,
-                job
-            )
-
+            result = self.score_pair(candidate, job)
             ranked_candidates.append(result)
 
         ranked_candidates.sort(
